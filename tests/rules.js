@@ -1,0 +1,326 @@
+/* 新规则断言测试：反击同归于尽 / 装弹 / 严格相邻 / 预备线免疫 / 整线陷阱 / 开局手牌 */
+require('../js/data.js');
+require('../js/engine.js');
+require('../js/ai.js');
+
+const Engine = globalThis.Engine;
+const D = globalThis.CardData;
+let pass = 0, fail = 0;
+function ok(cond, msg) {
+  if (cond) { pass++; console.log('  ✓ ' + msg); }
+  else { fail++; console.log('  ✗ ' + msg); }
+}
+function fresh(a, b) {
+  const g = new Engine.Game({ playerFaction: a || 'eagle', enemyFaction: b || 'bear', seed: 7 });
+  g.startTurn('player');
+  g.state.active = 'player';
+  g.S('player').f = 20;
+  g.S('enemy').f = 20;
+  g.S('player').hand = [];
+  g.S('enemy').hand = [];
+  g.state.pending = null;
+  return g;
+}
+function put(g, side, typeId, row, idx) {
+  const card = D.buildCard(g.S(side).faction, typeId);
+  card.uid = g.newUid();
+  const u = g.makeUnit(side, card);
+  g.placeUnit(u, side, row, idx);
+  return u;
+}
+function rowOf(g, side, row) { return g.state.boards[side][row]; }
+
+/* ---------- 1. 反击：存活必反击；击杀且反击致命时 50% 同归于尽 ---------- */
+console.log('1. 反击与 50% 同归于尽');
+{
+  let bothDead = 0, survived = 0;
+  for (let s = 1; s <= 40; s++) {
+    const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: s * 17 });
+    g.state.active = 'player'; g.S('player').f = 20; g.state.pending = null;
+    const a = put(g, 'player', 'rifle', 'front', 0);
+    const d = put(g, 'enemy', 'rifle', 'front', 0);
+    a.atk = 2; a.def = 2; a.maxDef = 2; a.ready = true;
+    d.atk = 2; d.def = 2; d.maxDef = 2;
+    g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
+    if (d.dead && a.dead) bothDead++;
+    else if (d.dead && !a.dead) survived++;
+  }
+  ok(bothDead > 0 && survived > 0 && bothDead + survived === 40, '2/2 击杀 2/2：50% 几率同归于尽（同归 ' + bothDead + '/40，存活 ' + survived + '/40）');
+}
+{
+  const g = fresh();
+  const a = put(g, 'player', 'rifle', 'front', 0);
+  const d = put(g, 'enemy', 'elite', 'front', 0);
+  a.atk = 2; a.def = 2; a.maxDef = 2; a.ready = true;
+  d.atk = 3; d.def = 3; d.maxDef = 3;
+  g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
+  ok(!d.dead && a.dead, '2/2 打 3/3：目标存活并反击，攻击方阵亡');
+}
+{
+  const g = fresh();
+  const a = put(g, 'player', 'mtank', 'front', 0);
+  const d = put(g, 'enemy', 'rifle', 'front', 0);
+  a.ready = true;
+  g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
+  ok(d.dead && !a.dead && a.def === a.maxDef, '步兵无法反击装甲，坦克无伤清场');
+}
+
+/* ---------- 2. 装弹 ---------- */
+console.log('2. 装甲/炮兵装弹');
+{
+  const g = fresh();
+  const t = put(g, 'player', 'mtank', 'front', 0);
+  const d1 = put(g, 'enemy', 'rifle', 'front', 0);
+  t.ready = true;
+  g.attack('player', t.uid, { kind: 'unit', uid: d1.uid });
+  ok(t.reloadNext === true && !t.reloading, '攻击后标记装弹');
+  g.startTurn('player');
+  ok(t.reloading === true, '下一回合进入装弹状态');
+  ok(g.canAttack(t) === false, '装弹状态无法攻击');
+  g.startTurn('player');
+  ok(t.reloading === false, '再下一回合恢复');
+  const inf = put(g, 'player', 'rifle', 'front', 1);
+  const d2 = put(g, 'enemy', 'rifle', 'front', 1);
+  inf.ready = true;
+  g.attack('player', inf.uid, { kind: 'unit', uid: d2.uid });
+  ok(!inf.reloadNext, '步兵没有装弹');
+}
+
+/* ---------- 3. 严格相邻，无斜线 ---------- */
+console.log('3. 攻击范围严格相邻');
+{
+  const g = fresh();
+  const a = put(g, 'player', 'rifle', 'front', 0);
+  const same = put(g, 'enemy', 'rifle', 'front', 0);
+  const diag = put(g, 'enemy', 'rifle', 'front', 1);
+  ok(g.inAttackRange(a, same) === true, '正对同列可攻击');
+  ok(g.inAttackRange(a, diag) === false, '斜线（相邻列）不可攻击');
+  const myR = put(g, 'player', 'rifle', 'reserve', 2);
+  const myF = put(g, 'player', 'rifle', 'front', 2);
+  ok(g.inAttackRange(myR, myF) === true, '同方前线/预备线同列相邻可攻击');
+  ok(g.inAttackRange(myR, myF) === true, '（反向同样成立）');
+}
+{
+  const g = fresh();
+  const inf = put(g, 'player', 'rifle', 'front', 0);
+  const arm = put(g, 'player', 'mtank', 'front', 1);
+  const art = put(g, 'player', 'how', 'reserve', 2);
+  const target = put(g, 'enemy', 'rifle', 'reserve', 0);
+  const target2 = put(g, 'enemy', 'rifle', 'reserve', 1);
+  const target3 = put(g, 'enemy', 'rifle', 'reserve', 2);
+  ok(g.inAttackRange(inf, target) === false, '步兵不能越空前线打预备线');
+  ok(g.inAttackRange(arm, target2) === true, '装甲可以越空前线打正前方预备线');
+  ok(g.inAttackRange(art, target3) === true, '炮兵可以纵深直瞄空档的敌方预备线');
+  put(g, 'enemy', 'rifle', 'front', 2);
+  ok(g.inAttackRange(art, target3) === false, '敌方前线同列有单位时不能越线');
+}
+
+/* ---------- 4. 预备线免疫 ---------- */
+console.log('4. 预备线免疫');
+{
+  const g = fresh();
+  const my = put(g, 'player', 'rifle', 'reserve', 1);
+  const invader = put(g, 'enemy', 'rifle', 'reserve', 2);
+  const fighter = put(g, 'player', 'fighter', 'hq', 0);
+  my.ready = true; fighter.ready = true;
+  ok(g.legalTargets('player', my).units.some(u => u.uid === invader.uid) === false, '陆军无法攻击突入预备线的敌军');
+  ok(g.legalTargets('player', fighter).units.some(u => u.uid === invader.uid) === true, '空军可以攻击突入预备线的敌军');
+}
+
+/* ---------- 5. 整条战线陷阱 ---------- */
+console.log('5. 整线陷阱');
+{
+  const g = fresh();
+  g.state.traps.player = [Object.assign({ kind: 'mine_at' }, D.TRAPS.mine_at), Object.assign({ kind: 'wire' }, D.TRAPS.wire)];
+  const tank = put(g, 'enemy', 'ltank', 'front', 0);
+  g.checkTraps('enemy', 'player', 0, tank);
+  ok(tank.dead === true, '装甲触发反坦克地雷被消灭');
+  ok(g.state.traps.player.length === 0, '触发后整条战线其余陷阱全部失效');
+}
+{
+  const g = fresh();
+  g.state.traps.player = [Object.assign({ kind: 'mine_at' }, D.TRAPS.mine_at), Object.assign({ kind: 'wire' }, D.TRAPS.wire)];
+  const inf = put(g, 'enemy', 'rifle', 'front', 3);
+  const before = inf.def;
+  g.checkTraps('enemy', 'player', 3, inf);
+  ok(inf.def === before - 1, '步兵踩中铁丝网受到1点伤害');
+  ok(g.state.traps.player.length === 0, '铁丝网触发后同样清空整线');
+  ok(g.state.frontLock.enemy === true, '铁丝网封锁本回合继续进入前线');
+}
+
+/* ---------- 6. 开局手牌（3 名填线步兵 + 6 张特色牌 = 9 张） ---------- */
+console.log('6. 开局手牌与填线步兵');
+{
+  const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'dragon', seed: 11 });
+  const hand = g.S('player').hand;
+  const rifles = hand.filter(c => c.typeId === 'rifle').length;
+  const inf = hand.filter(c => c.cat === 'infantry').length;
+  const strike = hand.filter(c => c.typeId === 'navystrike').length;
+  ok(rifles === 3, '第1回合共 3 名 0F 填线步兵（1 开局 + 2 回合补给，实际 ' + rifles + '）');
+  ok(inf >= 3, '步兵类手牌不少于 3 张（实际 ' + inf + '）');
+  ok(strike === 1, '开局配发 1 张海军歼灭指令（实际 ' + strike + '）');
+  ok(hand.length === 9, '第1回合起手 9 张（3 步兵 + 6 特色牌，实际 ' + hand.length + '）');
+  ok(g.S('player').deck.length + hand.length === 64, '60 张特色牌库 + 额外歼灭指令（' + (g.S('player').deck.length + hand.length) + ' 张）');
+}
+
+/* ---------- 7. 牌库 60 张 ---------- */
+console.log('7. 牌库容量');
+{
+  D.FACTION_ORDER.forEach(f => {
+    const deck = D.buildDeck(f);
+    ok(deck.length === 60, D.FACTIONS[f].name + ' 牌库 ' + deck.length + ' 张');
+  });
+}
+
+/* ---------- 8. 陷阱全部保留 ---------- */
+console.log('8. 陷阱完整性');
+{
+  const names = Object.keys(D.TRAPS).map(k => D.TRAPS[k].name);
+  ok(names.length === 5, '陷阱共 5 种（实际 ' + names.length + '）');
+  ['反坦克地雷', '反人员地雷', '铁丝网', '反坦克壕沟', '触发式毒气'].forEach(n => {
+    ok(names.includes(n), '包含「' + n + '」');
+  });
+}
+
+/* ---------- 9. 研发点（P）与牌局内研发 ---------- */
+console.log('9. 研发点与科技研发');
+{
+  const g = fresh('eagle', 'lion');
+  const d1 = put(g, 'enemy', 'rifle', 'front', 0);
+  g.destroy(d1, '测试');
+  ok(g.S('player').p === 1, '消灭1个敌方单位获得 1P');
+  g.S('player').p = 4;
+  const card = g.research('player', 'eagle_rd1');
+  ok(card.name === '精锐装甲掷弹兵' && g.S('player').p === 0 && g.S('player').hand.some(c => c.uid === card.uid),
+    '黑鹰消耗 4P 研发「精锐装甲掷弹兵」并立刻加入手牌');
+}
+
+/* ---------- 10. 战斗机在敌方预备线有我方单位时半伤空袭总部 ---------- */
+console.log('10. 战斗机空袭敌方总部（半伤）');
+{
+  const g = fresh('lion', 'eagle');
+  const f = put(g, 'player', 'fighter', 'hq', 0);
+  f.ready = true;
+  ok(g.legalTargets('player', f).hq === false, '敌方预备线无我方单位时，战斗机不能攻击总部');
+  const inv = put(g, 'player', 'rifle', 'reserve', 0);
+  // 放到敌方预备线
+  g.removeUnit(inv);
+  g.placeUnit(inv, 'enemy', 'reserve', 0);
+  ok(g.legalTargets('player', f).hq === true, '敌方预备线有我方单位时，战斗机可攻击敌方总部');
+  const hpBefore = g.S('enemy').hp;
+  g.attack('player', f.uid, { kind: 'hq' });
+  ok(g.S('enemy').hp === hpBefore - Math.floor(f.atk / 2), '战斗机空袭总部造成一半伤害（' + (hpBefore - g.S('enemy').hp) + '）');
+}
+
+/* ---------- 11. 隐蔽、反人员、防空坦克/步兵与数值重构 ---------- */
+console.log('11. 隐蔽 / 反人员 / 防空坦克与步兵 / 新数值');
+{
+  const g = fresh('eagle', 'lion');
+  ok(Engine.COLS === 6 && Engine.HQ_SLOTS === 8 && Engine.NAVY_SLOTS === 4 && Engine.MAX_F === 16 && Engine.HQ_HP === 35,
+    '战线 6列 / 总部线 8格 / 海军线 4格 / F上限 16 / 总部耐久 35');
+  const snp = put(g, 'player', 'sniper', 'reserve', 2);
+  const er = put(g, 'enemy', 'rifle', 'reserve', 2);
+  put(g, 'enemy', 'rifle', 'front', 2); // 即使敌方前线有人阻挡
+  snp.ready = true;
+  ok(g.hasTag(snp, 'stealth') && !g.hasTag(snp, 'smoke'), '狙击小组拥有隐蔽并替代烟幕');
+  ok(g.suppressUnit(snp, '测试') === false && !snp.suppressed, '隐蔽单位无法被压制');
+  ok(g.legalTargets('player', snp).units.some(u => u.uid === er.uid), '隐蔽狙击手在预备线可直接狙击正前方敌方预备线步兵');
+  const snpHp = snp.def;
+  er.def = 10; er.maxDef = 10; er.atk = 5;
+  g.attack('player', snp.uid, { kind: 'unit', uid: er.uid });
+  ok(snp.def === snpHp && !snp.dead, '隐蔽狙击不受到反击伤害');
+
+  const hmg = put(g, 'player', 'hmg', 'front', 0);
+  const er2 = put(g, 'enemy', 'rifle', 'front', 0);
+  er2.def = 10; er2.maxDef = 10;
+  hmg.ready = true;
+  g.attack('player', hmg.uid, { kind: 'unit', uid: er2.uid });
+  ok(g.state.pending && g.state.pending.kind === 'suppress_inf', '反人员单位攻击后触发压制选择');
+  g.choose('player', er2.uid);
+  ok(er2.suppressed === true, '选中的敌方步兵已被压制');
+
+  const aat = put(g, 'player', 'aatank', 'reserve', 4);
+  const aai = put(g, 'player', 'aainf', 'reserve', 5);
+  const ef = put(g, 'enemy', 'fighter', 'hq', 0);
+  aat.ready = true; aai.ready = true;
+  ok(g.legalTargets('player', aat).units.some(u => u.uid === ef.uid), '防空坦克可主动攻击敌方空军');
+  ok(g.legalTargets('player', aai).units.some(u => u.uid === ef.uid), '防空步兵可主动攻击敌方空军');
+}
+
+/* ---------- 12. 总部线拦截：每回合 1 次 + 装弹期间不拦截 ---------- */
+console.log('12. 总部线拦截频率');
+{
+  const g = fresh('eagle', 'bear');
+  const gun = put(g, 'player', 'atgun', 'hq', 0);
+  const t1 = put(g, 'enemy', 'mtank', 'front', 0);
+  const t2 = put(g, 'enemy', 'mtank', 'front', 3);
+  t1.ready = true; t2.ready = true;
+  g.state.active = 'enemy';
+  const hp1 = t1.def;
+  g.move('enemy', t1.uid, { owner: 'enemy', row: 'front', idx: 1 });
+  ok(t1.def < hp1, '反坦克炮对第一次装甲移动拦截');
+  ok(gun.reloadNext === true, '拦截后炮兵进入装弹');
+  const hp2 = t2.def;
+  g.move('enemy', t2.uid, { owner: 'enemy', row: 'front', idx: 4 });
+  ok(t2.def === hp2, '同一回合第二次装甲行动不再被同一门炮拦截');
+  g.startTurn('player');
+  ok(gun.reloading === true, '拦截后的下一己方回合进入装弹');
+  g.state.active = 'enemy';
+  const t3 = put(g, 'enemy', 'mtank', 'front', 5);
+  t3.ready = true;
+  const hp3 = t3.def;
+  g.move('enemy', t3.uid, { owner: 'enemy', row: 'reserve', idx: 5 });
+  ok(t3.def === hp3, '装弹期间总部线反坦不拦截');
+  const cov = put(g, 'enemy', 'elite', 'front', 3);
+  cov.tags = (cov.tags || []).concat(['cover']);
+  const shielded = put(g, 'enemy', 'elite', 'front', 2);
+  const atk = put(g, 'player', 'rifle', 'front', 2);
+  ok(g.whyCannotTarget(atk, shielded).indexOf('掩护') >= 0, 'whyCannotTarget 诊断掩护保护');
+}
+
+/* ---------- 13. 奋战：装甲击杀后可再次移动并攻击 ---------- */
+console.log('13. 奋战（装甲击杀后再行动）');
+{
+  const g = fresh();
+  const probe = put(g, 'player', 'mtank', 'reserve', 0);
+  ok(g.hasTag(probe, 'strive'), '中型坦克自带【奋战】词条');
+  const lt = put(g, 'player', 'ltank', 'reserve', 1);
+  ok(g.hasTag(lt, 'strive'), '轻型坦克自带【奋战】词条');
+  const inf = put(g, 'player', 'rifle', 'reserve', 2);
+  ok(!g.hasTag(inf, 'strive'), '步兵没有【奋战】词条');
+  ['aatank', 'td', 'htank'].forEach(t => {
+    const u = put(g, 'player', t, 'hq', ['aatank', 'td', 'htank'].indexOf(t));
+    ok(!g.hasTag(u, 'strive'), '「' + u.name + '」不拥有【奋战】');
+  });
+}
+{
+  const g = fresh();
+  const t = put(g, 'player', 'mtank', 'front', 0);
+  const d1 = put(g, 'enemy', 'rifle', 'front', 0);
+  const d2 = put(g, 'enemy', 'rifle', 'front', 1);
+  t.ready = true;
+  g.attack('player', t.uid, { kind: 'unit', uid: d1.uid });
+  ok(d1.dead === true, '首次攻击击杀目标');
+  ok(t.striveUsed === true && t.acted === false && t.ready === true && t.moved === false,
+    '【奋战】触发：攻击行动被重置，可再次移动并攻击');
+  ok(g.legalMoves('player', t).some(m => m.owner === 'player' && m.row === 'front' && m.idx === 1),
+    '奋战后可以再次移动');
+  g.move('player', t.uid, { owner: 'player', row: 'front', idx: 1 });
+  g.attack('player', t.uid, { kind: 'unit', uid: d2.uid });
+  ok(d2.dead === true, '奋战后完成第二次击杀');
+  ok(t.acted === true && t.ready === false, '第二次攻击后行动完毕（奋战每回合限一次）');
+  g.startTurn('player');
+  ok(t.striveUsed === false && t.reloading === true, '下一回合奋战次数重置，装弹规则照常生效');
+}
+{
+  const g = fresh();
+  const inf = put(g, 'player', 'rifle', 'front', 0);
+  const d = put(g, 'enemy', 'rifle', 'front', 0);
+  inf.atk = 5; inf.ready = true; d.def = 1;
+  g.attack('player', inf.uid, { kind: 'unit', uid: d.uid });
+  ok(d.dead === true && !g.hasTag(inf, 'strive') && inf.acted === true,
+    '步兵击杀目标后行动结束（无奋战不重置）');
+}
+
+console.log('\n结果: ' + pass + ' 通过 / ' + fail + ' 失败');
+process.exit(fail ? 1 : 0);

@@ -1,0 +1,45 @@
+/* 装弹审计：验证任何装甲/炮兵都不会在连续两个己方回合都攻击 */
+require('../js/data.js');
+require('../js/engine.js');
+require('../js/ai.js');
+const Engine = globalThis.Engine;
+const AI = globalThis.AI;
+
+let violations = 0, armorAttacks = 0, games = 0;
+
+for (let gi = 0; gi < 60; gi++) {
+  const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 5000 + gi });
+  const orig = g.attack.bind(g);
+  const lastTurn = {}; // uid -> {turn, side}
+  g.attack = (side, uid, target) => {
+    const u = g.findUnit(side, uid);
+    if (u && (u.cat === 'armor' || u.cat === 'artillery')) {
+      armorAttacks++;
+      const key = u.uid;
+      const turn = g.state.turnOf[side];
+      if (lastTurn[key] && lastTurn[key].turn === turn - 1 && lastTurn[key].side === side) {
+        violations++;
+        console.log('违规：', u.name, '第', turn - 1, '与', turn, '回合连续攻击');
+      }
+      lastTurn[key] = { turn, side };
+    }
+    return orig(side, uid, target);
+  };
+  let guard = 0;
+  while (!g.state.over && guard++ < 3000) {
+    const side = g.state.active;
+    const act = AI.next(g, side, 'normal');
+    if (!act) break;
+    if (act.type === 'end') { g.endTurn(side); continue; }
+    try {
+      if (act.type === 'deploy') g.deploy(side, act.cardUid, act.target);
+      else if (act.type === 'move') g.move(side, act.unitUid, act.target);
+      else if (act.type === 'attack') g.attack(side, act.unitUid, act.target);
+      else if (act.type === 'ability') g.useAbility(side, act.unitUid);
+      else if (act.type === 'choose') g.choose(side, act.optionId, act.targetUid);
+    } catch (e) { console.log('动作失败', e.message); break; }
+  }
+  games++;
+}
+console.log('对局:', games, ' 装甲/炮兵攻击次数:', armorAttacks, ' 连续攻击违规:', violations);
+process.exit(violations ? 1 : 0);
