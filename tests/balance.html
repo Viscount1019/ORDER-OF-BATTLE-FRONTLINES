@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>战斗序列：战线 · 六国胜率与规则自动测试</title>
+<style>
+  body { background: #101512; color: #eee8da; font: 13px/1.6 Consolas, monospace; padding: 20px; }
+  pre { background: #18201b; border: 1px solid #334239; padding: 14px; border-radius: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h2>战斗序列：战线 · 六国胜率与规则验证报告</h2>
+<pre id="out">正在运行测试与 180 场六国 AI 自动对战模拟，请稍候...</pre>
+<script src="../js/data.js"></script>
+<script src="../js/engine.js"></script>
+<script src="../js/ai.js"></script>
+<script>
+(function () {
+  const D = window.CardData;
+  const Engine = window.Engine;
+  const AI = window.AI;
+  const lines = [];
+  const log = s => lines.push(s);
+
+  // 1. 规则与牌库断言
+  let pass = 0, fail = 0;
+  function ok(cond, msg) {
+    if (cond) { pass++; log('  ✓ ' + msg); }
+    else { fail++; log('  ✗ ' + msg); }
+  }
+
+  log('=== 1. 核心规则与牌库验证 ===');
+  D.FACTION_ORDER.forEach(f => {
+    const deck = D.buildDeck(f);
+    const hasRifle = deck.some(c => c.typeId === 'rifle');
+    ok(deck.length === 60 && !hasRifle, D.FACTIONS[f].name + '（' + D.FACTIONS[f].code + '）牌库 60 张（不含0F填线步兵）');
+  });
+
+  // 去除初始总部左右防空/反坦步兵 & 0F步兵词条 & 满手牌自动弃牌减2牌库
+  {
+    const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 42 });
+    const left = g.unitAt('player', 'hq', 3);
+    const right = g.unitAt('player', 'hq', 4);
+    ok(!left && !right, '已去除第1回合总部左右初始防空与反坦步兵');
+    const gerRifle = D.buildCard('eagle', 'rifle');
+    const jpnRifle = D.buildCard('sakura', 'rifle');
+    const sovRifle = D.buildCard('bear', 'rifle');
+    ok(gerRifle.tags.includes('maneuver') && jpnRifle.tags.includes('maneuver') && sovRifle.tags.includes('cover'),
+      '初始步兵词条：德国机动、日本机动、苏联掩护');
+
+    // 满手牌抽1张：手牌数不变，牌库减1，触发 burn 事件
+    while (g.nonRifleHandCount('player') < Engine.HAND_MAX) g.draw('player', 1, true);
+    const deckBefore = g.S('player').deck.length;
+    g.clearEvents();
+    g.draw('player', 1, false);
+    const burnEv = g.state.events.find(e => e.t === 'burn');
+    ok(g.S('player').deck.length === deckBefore - 1 && burnEv && burnEv.count === 1,
+      '手牌已满抽1张：牌库对应-1并触发自动弃牌浮窗事件');
+  }
+
+  // 重甲减伤 + 迟滞状态 + 三类炮兵专属主动攻击限制 + 多模板反坦功能机
+  {
+    const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'lion', seed: 99 });
+    g.S('player').f = 20; g.S('enemy').f = 20;
+    const htank = g.makeUnit('enemy', D.buildCard('lion', 'htank')); // 重甲2
+    const atinf = g.makeUnit('player', D.buildCard('eagle', 'atinf')); // 2攻反坦
+    atinf.ready = true;
+    g.placeUnit(atinf, 'player', 'front', 0);
+    g.placeUnit(htank, 'enemy', 'front', 0);
+    const hpBefore = htank.def;
+    g.attack('player', atinf.uid, { kind: 'unit', uid: htank.uid });
+    ok(htank.def === hpBefore && htank.sluggishNext === true,
+      '重甲2格挡2攻反坦伤害（0伤），并触发【迟滞】（下回合无法移动）');
+
+    const aagun = g.makeUnit('player', D.buildCard('eagle', 'aagun')); aagun.ready = true;
+    const atgun = g.makeUnit('player', D.buildCard('eagle', 'atgun')); atgun.ready = true;
+    const flak = g.makeUnit('player', D.buildCard('eagle', 'flak')); flak.ready = true;
+    g.placeUnit(aagun, 'player', 'hq', 0);
+    g.placeUnit(atgun, 'player', 'hq', 1);
+    g.placeUnit(flak, 'player', 'hq', 2);
+    const einf = g.makeUnit('enemy', D.buildCard('lion', 'rifle'));
+    const eair = g.makeUnit('enemy', D.buildCard('lion', 'hunter_heavy')); // 重甲2空军
+    g.placeUnit(einf, 'enemy', 'front', 3); // 不与重坦相邻，避免受重坦掩护影响测试
+    g.placeUnit(eair, 'enemy', 'hq', 0);
+    ok(g.legalTargets('player', aagun).units.some(u => u.uid === einf.uid) && !g.legalTargets('player', aagun).units.some(u => u.uid === htank.uid),
+      '防空炮仅可主动攻击战场上的步兵/机动步兵');
+    ok(g.legalTargets('player', atgun).units.some(u => u.uid === htank.uid) && !g.legalTargets('player', atgun).units.some(u => u.uid === einf.uid),
+      '反坦克炮仅可主动攻击战场上的装甲/机械化步兵');
+    ok(g.legalTargets('player', flak).units.some(u => u.uid === htank.uid) && g.legalTargets('player', flak).units.some(u => u.uid === eair.uid) && !g.legalTargets('player', flak).units.some(u => u.uid === einf.uid),
+      '重型高射反坦克炮仅可主动攻击拥有重甲的单位');
+  }
+
+  // Deterministic combat regressions. Synthetic stats isolate one rule at a time.
+  function fixture() {
+    const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'lion', seed: 123 });
+    g.S('player').f = g.S('enemy').f = 100;
+    return g;
+  }
+  function put(g, side, row, idx, stats, owner) {
+    const u = g.makeUnit(side, D.buildCard(g.S(side).faction, 'rifle'));
+    Object.assign(u, { ready: true, tags: [], atk: 2, def: 10, maxDef: 10, fuel: 0 }, stats || {});
+    g.placeUnit(u, owner || side, row, idx);
+    return u;
+  }
+  function compare(g, a, d, label) {
+    const t = d ? { kind: 'unit', uid: d.uid } : { kind: 'hq' };
+    const before = JSON.stringify(g.state);
+    const p = g.previewAttack('player', a, t);
+    ok(before === JSON.stringify(g.state), label + ': preview is pure');
+    const hp = d ? d.def : g.S('enemy').hp;
+    g.attack('player', a.uid, t);
+    ok((d ? hp - d.def : hp - g.S('enemy').hp) === p.dmg && a.dead === p.willDie,
+      label + ': preview matches actual damage and certain death');
+    return p;
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'hq', 0, { cat: 'air', def: 3 });
+    const d = put(g, 'enemy', 'front', 0, { atk: 0 });
+    const aa = put(g, 'enemy', 'hq', 0, { tags: ['antiair'], atk: 4 });
+    const idle = put(g, 'enemy', 'hq', 1, { tags: ['antiair'], atk: 8 });
+    const p = compare(g, a, d, 'Lethal AA stops outgoing attack');
+    ok(p.aaRisk === 4 && p.prevented && idle.interceptTurn !== g.state.turn && aa.interceptTurn === g.state.turn,
+      'AA resolves sequentially; later interceptor does not fire after kill');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'reserve', 0, { cat: 'armor', def: 3 }, 'enemy');
+    put(g, 'enemy', 'hq', 0, { tags: ['at'], atk: 4 });
+    compare(g, a, null, 'Lethal HQ AT prevents HQ damage');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'front', 0, { cat: 'armor', def: 5, atk: 1 });
+    const d = put(g, 'enemy', 'front', 0, { tags: ['at'], atk: 2 });
+    put(g, 'enemy', 'hq', 0, { tags: ['at'], atk: 1 });
+    const p = compare(g, a, d, 'AT intercept + first strike + counter accumulate');
+    ok(p.atIntercept === 1 && p.atFirst === 2 && p.counterDmg === 2, 'Separate sequential AT risks');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'front', 0, { tags: ['at'], atk: 2 });
+    const d = put(g, 'enemy', 'front', 0, { cat: 'armor', heavyArmor: 2, atk: 0 });
+    const p = compare(g, a, d, 'Heavy armor blocks AT');
+    ok(p.heavyReduced === 2 && p.willSluggish && d.sluggishNext, 'Zero AT damage applies sluggish');
+  }
+  [0.25, 0.75].forEach(roll => {
+    const g = fixture();
+    const a = put(g, 'player', 'front', 0, { cat: 'armor', atk: 9, def: 4 });
+    const d = put(g, 'enemy', 'front', 0, { tags: ['at'], atk: 2, def: 2 });
+    const p = g.previewAttack('player', a, { kind: 'unit', uid: d.uid });
+    g.rng = () => roll;
+    g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
+    ok(p.mutual50 && !p.willDie && a.dead === (roll < 0.5), 'Mutual50 uses durability after first strike, branch ' + roll);
+  });
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'hq', 0, { cat: 'air', atk: 20 });
+    const d = put(g, 'enemy', 'navy', 0, { cat: 'navy', navy: 'aa', tags: ['blockair'] });
+    const p = compare(g, a, d, 'Blockair sacrifices attacker even if ship is destroyed');
+    ok(p.blockAirSuicide && d.dead, 'Blockair suicide separately flagged');
+  }
+  {
+    const g = fixture();
+    const gun = put(g, 'enemy', 'hq', 0, { cat: 'artillery', tags: ['antiair', 'at'] });
+    gun.reloadNext = true;
+    ok(!g.interceptReady(gun) && g.interceptStatus(gun) === 'reloading', 'Pending reload blocks interception immediately');
+    gun.reloadNext = false; gun.reloading = true;
+    ok(!g.interceptReady(gun), 'Reloading blocks interception');
+    gun.reloading = false; gun.suppressed = true;
+    ok(!g.interceptReady(gun), 'Suppression blocks interception');
+    gun.suppressed = false; gun.interceptTurn = g.state.turn;
+    ok(!g.interceptReady(gun), 'Already fired interceptor cannot fire twice');
+    gun.interceptTurn = -1;
+    ok(g.interceptReady(gun), 'Unrestricted interceptor is ready');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'hq', 0, { cat: 'air', fighter: true, atk: 5, def: 10, heavyArmor: 2 });
+    put(g, 'player', 'reserve', 0, {}, 'enemy');
+    put(g, 'enemy', 'hq', 0, { tags: ['antiair'], atk: 3 });
+    const p = compare(g, a, null, 'Fighter HQ half damage after armored AA interception');
+    ok(p.dmg === 2 && p.aaRisk === 1 && g.whyCannotAttackHQ(a) !== null, 'Fighter HQ preview uses half damage and AA armor reduction');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'reserve', 0, { tags: ['stealth'], atk: 2 });
+    const d = put(g, 'enemy', 'front', 0, { atk: 20 });
+    const p = compare(g, a, d, 'Stealth snipe prevents counter');
+    ok(p.stealthSafe && p.counterDmg === 0, 'Stealth preview matches counter immunity');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'hq', 0, { cat: 'air', tags: ['antiair'] });
+    const d = put(g, 'enemy', 'hq', 0, { cat: 'air', atk: 0 });
+    put(g, 'enemy', 'navy', 0, { cat: 'navy', tags: ['blockair'], navy: 'aa' });
+    ok(g.canBeTargeted(a, d) && g.whyCannotTarget(a, d) === null, 'Blockair only blocks ground attacks, not air combat');
+  }
+  {
+    const g = fixture();
+    const a = put(g, 'player', 'front', 0);
+    const friend = put(g, 'player', 'front', 1);
+    const d = put(g, 'enemy', 'front', 0);
+    ok(g.whyCannotTarget(a, d) === null, 'Legal unit target has no diagnostic');
+    ok(!!g.whyCannotTarget(a, friend) && !g.canBeTargeted(a, friend), 'Friendly targets rejected consistently');
+    a.reloading = true;
+    ok(g.whyCannotTarget(a, d).includes('装弹') && !g.legalTargets('player', a).units.length, 'Reload diagnostic matches unavailable targets');
+  }
+
+  log('规则验证结果: ' + pass + ' 通过 / ' + fail + ' 失败\n');
+
+  // 2. 六国 180 场 AI 自动对战平衡统计（每组有序对阵 6 场）
+  log('=== 2. 六国 180 场 AI 自动对战胜率统计（老兵难度） ===');
+  const factions = D.FACTION_ORDER;
+  const byFac = {};
+  const matrix = {};
+  factions.forEach(f => {
+    byFac[f] = { games: 0, wins: 0, firstWins: 0, firstGames: 0, secondWins: 0, secondGames: 0, research: 0 };
+    matrix[f] = {};
+    factions.forEach(o => { if (o !== f) matrix[f][o] = { w: 0, n: 0 }; });
+  });
+
+  function applyAct(g, side, act) {
+    switch (act.type) {
+      case 'deploy': return g.deploy(side, act.cardUid, act.target);
+      case 'move': return g.move(side, act.unitUid, act.target);
+      case 'swap': return g.swap(side, act.unitUid, act.targetUid);
+      case 'attack': return g.attack(side, act.unitUid, act.target);
+      case 'ability': return g.useAbility(side, act.unitUid, act.abilityId);
+      case 'choose': return g.choose(side, act.optionId, act.targetUid);
+      case 'research': return g.research(side, act.typeId);
+    }
+  }
+
+  let total = 0, errors = 0, firstErr = '', turnSum = 0, drawCount = 0;
+  const GAMES_PER_PAIR = 6;
+  const t0 = performance.now();
+
+  for (let i = 0; i < factions.length; i++) {
+    for (let j = 0; j < factions.length; j++) {
+      if (i === j) continue;
+      const f1 = factions[i], f2 = factions[j];
+      for (let k = 0; k < GAMES_PER_PAIR; k++) {
+        const g = new Engine.Game({ playerFaction: f1, enemyFaction: f2, seed: 2000 + i * 131 + j * 37 + k * 19 });
+        let steps = 0, err = null;
+        while (!g.state.over && steps++ < 3000) {
+          const side = g.state.active;
+          const act = AI.next(g, side, 'normal');
+          if (!act) { err = 'null act'; break; }
+          if (act.type === 'end') { g.endTurn(side); continue; }
+          try { applyAct(g, side, act); }
+          catch (e) { err = act.type + ': ' + e.message; break; }
+        }
+        total++;
+        turnSum += g.state.turn;
+        if (err) { errors++; if (!firstErr) firstErr = f1 + ' vs ' + f2 + ' :: ' + err; }
+        byFac[f1].games++; byFac[f1].firstGames++; byFac[f1].research += g.S('player').researched;
+        byFac[f2].games++; byFac[f2].secondGames++; byFac[f2].research += g.S('enemy').researched;
+        matrix[f1][f2].n++; matrix[f2][f1].n++;
+        if (g.state.winner === 'player') {
+          byFac[f1].wins++; byFac[f1].firstWins++;
+          matrix[f1][f2].w++;
+        } else if (g.state.winner === 'enemy') {
+          byFac[f2].wins++; byFac[f2].secondWins++;
+          matrix[f2][f1].w++;
+        } else {
+          drawCount++;
+        }
+      }
+    }
+  }
+
+  const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+  log('总对局数: ' + total + ' | 用时: ' + elapsed + 's | 错误对局: ' + errors + ' | 平局: ' + drawCount);
+  if (firstErr) log('首个错误: ' + firstErr);
+  log('平均总回合: ' + (turnSum / total).toFixed(1) + '（约 ' + (turnSum / total / 2).toFixed(1) + ' 轮）\n');
+
+  log('各阵营总胜率（含先后手与场均研发次数）:');
+  factions.forEach(f => {
+    const b = byFac[f];
+    const wr = (b.wins / b.games * 100).toFixed(1);
+    const fwr = (b.firstWins / b.firstGames * 100).toFixed(1);
+    const swr = (b.secondWins / b.secondGames * 100).toFixed(1);
+    const avgRd = (b.research / b.games).toFixed(2);
+    log('  ' + D.FACTIONS[f].name + '（' + D.FACTIONS[f].code + '）: 总胜率 ' + wr + '% (' + b.wins + '/' + b.games + ') | 先手 ' + fwr + '% | 后手 ' + swr + '% | 场均研发 ' + avgRd + ' 次');
+  });
+
+  log('\n对阵胜率矩阵（行 vs 列）:');
+  log('        ' + factions.map(f => D.FACTIONS[f].name.padEnd(6)).join(''));
+  factions.forEach(f => {
+    const cells = factions.map(o => {
+      if (o === f) return '  -   ';
+      const m = matrix[f][o];
+      return ((m.w / m.n * 100).toFixed(0) + '%').padEnd(6);
+    });
+    log('  ' + D.FACTIONS[f].name.padEnd(4) + '  ' + cells.join(''));
+  });
+
+  document.getElementById('out').textContent = lines.join('\n');
+})();
+</script>
+</body>
+</html>

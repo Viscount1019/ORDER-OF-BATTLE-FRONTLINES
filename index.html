@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>战斗序列：战线 · ORDER OF BATTLE: FRONTLINES</title>
+<link rel="stylesheet" href="css/style.css">
+<script>
+  window.addEventListener('error', function (e) {
+    document.documentElement.setAttribute('data-js-error', (e.message || 'error') + ' @ ' + (e.filename || '') + ':' + (e.lineno || 0));
+  });
+</script>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 主菜单 · 战区作战简报 ================= -->
+  <section id="menu" class="screen">
+    <div class="warroom-bg"></div>
+    <div class="menu-shell">
+      <header class="menu-head">
+        <div class="brand">
+          <span class="brand-tag">ORDER OF BATTLE: FRONTLINES · 1939—1945</span>
+          <h1 class="brand-title">战斗序列：战线</h1>
+          <div class="brand-author">独立设计者 Viscount</div>
+        </div>
+        <div class="menu-head-right">
+          <div class="meta-pill">60张特色牌库 · 六列战线 · 16F经费 · 牌局科技研发</div>
+          <button id="btnTutorial" class="btn primary">新手教程</button>
+          <button id="btnCampaigns" class="btn ghost">历史战役</button>
+          <button id="btnStats" class="btn ghost">战绩</button>
+          <button id="btnRulesMenu" class="btn ghost">规则手册</button>
+        </div>
+      </header>
+
+      <div class="menu-body">
+        <div class="menu-left">
+          <div class="sec-label">选择指挥阵营 · SELECT FACTION</div>
+          <div id="factionGrid" class="faction-grid"></div>
+        </div>
+
+        <aside class="menu-dossier" id="factionPreview">
+          <div class="dossier-empty">
+            <div class="dossier-seal">★</div>
+            <div>点击左侧任意阵营<br>查看总部架构、步兵配置与科技研发树</div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="menu-foot">
+        <div class="menu-foot-controls">
+          <div class="difficulty">
+            <span class="label">敌军指挥等级</span>
+            <div id="diffGroup" class="segmented">
+              <button data-diff="easy">新兵</button>
+              <button data-diff="normal" class="active">老兵</button>
+              <button data-diff="hard">精锐</button>
+            </div>
+          </div>
+          <div class="difficulty">
+            <span class="label">敌方阵营</span>
+            <select id="enemySelect" class="enemy-select">
+              <option value="random">随机对手</option>
+              <option value="eagle">德国（黑鹰）</option>
+              <option value="lion">英国（雄狮）</option>
+              <option value="sakura">日本（樱花）</option>
+              <option value="white_eagle">美国（白鹰）</option>
+              <option value="bear">苏联（棕熊）</option>
+              <option value="dragon">中国（苍龙）</option>
+            </select>
+          </div>
+        </div>
+        <button id="btnStart" class="btn primary big" disabled>选择阵营后部署开战</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= 对战 · 战区沙盘指挥桌 ================= -->
+  <section id="game" class="screen hidden">
+
+    <!-- 顶部指挥栏 -->
+    <header class="topbar">
+      <div class="cmd-plate enemy" id="tbEnemy">
+        <div class="cmd-flag" id="enemyFlag"></div>
+        <div class="cmd-info">
+          <div class="cmd-row">
+            <span class="cmd-name" id="enemyName">敌方</span>
+            <span class="cmd-res" id="enemyRes">手牌 9 · F 4 · P 0</span>
+          </div>
+          <div class="hp-track"><div class="hp-fill" id="enemyHpFill"></div><span id="enemyHpText">35 / 35</span></div>
+        </div>
+      </div>
+
+      <div class="turn-dial">
+        <div class="turn-num" id="turnBadge">第 1 回合</div>
+        <div class="turn-who" id="turnSide">你的回合</div>
+      </div>
+
+      <div class="cmd-plate player" id="tbPlayer">
+        <div class="cmd-info right">
+          <div class="cmd-row right">
+            <span class="cmd-name" id="playerName">你</span>
+          </div>
+          <div class="hp-track"><div class="hp-fill" id="playerHpFill"></div><span id="playerHpText">35 / 35</span></div>
+        </div>
+        <div class="cmd-flag" id="playerFlag"></div>
+      </div>
+
+      <div class="tb-tools">
+        <button id="btnBgm" class="btn tiny" title="阵营历史 BGM 开关">BGM</button>
+        <input id="bgmVol" type="range" min="0" max="100" value="50" class="bgm-vol" title="BGM 音量">
+        <button id="btnSound" class="btn tiny" title="兵种音效开关">♪</button>
+        <input id="sfxVol" type="range" min="0" max="100" value="80" class="bgm-vol" title="音效音量">
+        <button id="btnVoice" class="btn tiny" title="士兵配音开关">语音</button>
+        <button id="btnSpeed" class="btn tiny" title="AI 行动节奏：慢速 2s / 标准 1.2s / 极速 0.4s（AI回合长按空格快进）">2.0s</button>
+        <button id="btnRules" class="btn tiny">规则</button>
+        <button id="btnQuit" class="btn tiny danger">撤退</button>
+        <span class="topbar-author" title="独立设计者">独立设计者 Viscount</span>
+      </div>
+    </header>
+
+    <!-- 中央主战区（全屏响应式战区沙盘） -->
+    <main class="war-map" id="warMap">
+      <div class="map-grid-wrap">
+        <div class="board-side enemy-board" id="enemyBoard"></div>
+        <div class="centerline" id="centerline"></div>
+        <div class="board-side player-board" id="playerBoard"></div>
+      </div>
+      <div id="turnBanner" class="turn-banner"></div>
+      <div id="targetBanner" class="target-banner hidden">
+        <span id="targetBannerText">请点击战场上高亮的目标单位</span>
+        <button id="btnTargetSkip" class="btn tiny ghost hidden">跳过</button>
+      </div>
+      <div id="centerFx" class="center-fx-stack"></div>
+      <svg id="fxSvg" class="fx-svg"></svg>
+      <div id="combatPreview" class="combat-preview hidden"></div>
+      <div id="tutorialBar" class="tutorial-bar hidden">
+        <div class="tut-head">
+          <span class="tut-step" id="tutStep">第 1 / 6 课</span>
+          <b class="tut-title" id="tutTitle">教程标题</b>
+          <span class="tut-done-badge hidden" id="tutDone">✓ 演练达成</span>
+          <button id="btnTutExit" class="mini" title="退出教程">✕</button>
+        </div>
+        <div class="tut-body" id="tutBody"></div>
+        <div class="tut-foot">
+          <button id="btnTutPrev" class="btn tiny ghost">上一课</button>
+          <button id="btnTutNext" class="btn tiny primary">下一课 →</button>
+        </div>
+      </div>
+      <div class="hint-bar" id="hintBar"></div>
+    </main>
+
+    <!-- 右侧战术指挥舱（单位档案检视 + 实时电报战报） -->
+    <aside class="sidebar" id="sidebar">
+      <section class="inspector-box">
+        <div class="sb-head">
+          <span>战术档案 · INSPECTOR</span>
+          <span class="sb-sub" id="inspTag">待命</span>
+        </div>
+        <div class="inspector-body" id="inspectorBody">
+          <div class="insp-empty">悬停或点击任意卡牌/单位<br>查看完整属性、词条与技能</div>
+        </div>
+      </section>
+
+      <section class="log-box" id="logPanel">
+        <div class="sb-head">
+          <span>战地电报 · TELEGRAPH</span>
+          <button id="btnLogClear" class="mini" title="滚动到底部">↓</button>
+        </div>
+        <div class="log-list" id="logList"></div>
+      </section>
+    </aside>
+
+    <!-- 底部黄铜指挥台（资源仪表 + 10张手牌托盘 + 结束回合） -->
+    <footer class="dock">
+      <div class="dock-console">
+        <div class="console-row">
+          <div class="gauge f-gauge">
+            <div class="g-head"><span>F 经费</span><em id="fGrowth">上限 16</em></div>
+            <div class="g-val"><b id="fValue">4</b><small id="fCap">/4</small></div>
+            <div class="f-pips" id="fPips"></div>
+          </div>
+          <button class="gauge p-gauge" id="btnResearch" title="消耗研发点（P）立即研发阵营专属单位加入手牌（快捷键 R）">
+            <div class="g-head"><span>研发点</span><em class="rd-badge hidden" id="researchBadge">可研发</em></div>
+            <div class="g-val p-num"><b id="pValue">0</b><small>P</small></div>
+            <div class="p-sub">科技研发 [R]</div>
+          </button>
+        </div>
+        <div class="console-row compact">
+          <div class="mini-stat"><span>手牌 / 牌库</span><b><i id="handCount">9</i><em id="deckCount"> / 55</em></b></div>
+          <div class="mini-stat passive-pill" id="passiveBox" title=""><span>阵营特性</span><b id="passiveName">—</b></div>
+        </div>
+      </div>
+
+      <div class="dock-hand" id="handWrap">
+        <div class="hand-zones" id="hand"></div>
+        <div class="hand-empty hidden" id="handEmpty">手牌已空 · 点击右侧结束回合以补给新牌</div>
+      </div>
+
+      <div class="dock-end">
+        <button id="btnEndTurn" class="btn endturn-lever">
+          <strong>结束回合</strong>
+          <span>END TURN · SPACE</span>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ================= 弹窗 ================= -->
+  <div class="modal-root hidden" id="modalRoot">
+    <div class="modal-backdrop"></div>
+    <div class="modal" id="modal">
+      <div class="modal-head"><h2 id="modalTitle">标题</h2><button class="mini close" id="modalClose">✕</button></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <div id="fx" class="fx-layer"></div>
+  <div id="dragGhost" class="drag-ghost hidden"></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
