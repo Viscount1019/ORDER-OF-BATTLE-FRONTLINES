@@ -1,0 +1,91 @@
+{
+  "fps": 30,
+  "resolution": [
+    1920,
+    1080
+  ],
+  "total_frames": 5483,
+  "total_duration": 182.766667,
+  "sections": [
+    {
+      "id": "title",
+      "index": "00",
+      "kicker": "A TACTICAL CARD STRATEGY",
+      "heading": "战斗序列：战线",
+      "start": 0.0,
+      "duration": 7.866667,
+      "frames": 236,
+      "audio_duration": 6.988
+    },
+    {
+      "id": "interface",
+      "index": "01",
+      "kicker": "COMMAND INTERFACE",
+      "heading": "指挥界面",
+      "start": 7.866667,
+      "duration": 22.7,
+      "frames": 681,
+      "audio_duration": 21.828
+    },
+    {
+      "id": "factions",
+      "index": "02",
+      "kicker": "FIVE DOCTRINES",
+      "heading": "五大阵营",
+      "start": 30.566667,
+      "duration": 31.933333,
+      "frames": 958,
+      "audio_duration": 31.072
+    },
+    {
+      "id": "units1",
+      "index": "03",
+      "kicker": "61 UNIT TEMPLATES",
+      "heading": "兵种体系 · 陆军",
+      "start": 62.5,
+      "duration": 24.0,
+      "frames": 720,
+      "audio_duration": 23.125
+    },
+    {
+      "id": "units2",
+      "index": "04",
+      "kicker": "FIREPOWER / AIR / SEA",
+      "heading": "兵种体系 · 火力与支援",
+      "start": 86.5,
+      "duration": 29.666667,
+      "frames": 890,
+      "audio_duration": 28.814
+    },
+    {
+      "id": "frontline",
+      "index": "05",
+      "kicker": "THE FRONTLINE SYSTEM",
+      "heading": "战线机制",
+      "start": 116.166667,
+      "duration": 27.6,
+      "frames": 828,
+      "audio_duration": 26.734
+    },
+    {
+      "id": "keywords",
+      "index": "06",
+      "kicker": "ALL 22 KEYWORDS",
+      "heading": "词条一览",
+      "start": 143.766667,
+      "duration": 31.0,
+      "frames": 930,
+      "audio_duration": 27.513
+    },
+    {
+      "id": "outro",
+      "index": "07",
+      "kicker": "TAKE COMMAND",
+      "heading": "等待你的指挥",
+      "start": 174.766667,
+      "duration": 8.0,
+      "frames": 240,
+      "audio_duration": 6.267
+    }
+  ]
+}
