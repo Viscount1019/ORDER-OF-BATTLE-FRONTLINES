@@ -576,7 +576,7 @@
       const enemyId = this.other(sideId);
       const out = {
         dmg: 0, heavyReduced: 0, kills: false, willSluggish: false,
-        aaRisk: 0, atIntercept: 0, atFirst: 0, counterDmg: 0,
+        aaRisk: 0, atIntercept: 0, atFirst: 0, ambushFirst: 0, counterDmg: 0,
         mutual50: false, blockAirSuicide: false, stealthSafe: false,
         willDie: false, targetDef: 0, remainingDef: 0, atkNow: this.attackPower(a, null)
       };
@@ -617,10 +617,15 @@
         out.willDie = (out.aaRisk + out.atIntercept) >= a.def;
         return out;
       }
-      // 反坦先手：与实际结算规则一致。
-      if ((a.cat === 'armor' || a.mech) && this.hasTag(d, 'at')) {
-        out.atFirst = Math.max(0, this.attackPower(d, a) - (a.heavyArmor || 0));
-        remaining -= out.atFirst;
+      // 伏击 / 反坦先手：目标在敌方攻击前抢先造成伤害，若击杀则攻击无效。
+      const ambushFirst = this.hasTag(d, 'ambush');
+      const atFirstTrigger = (a.cat === 'armor' || a.mech) && this.hasTag(d, 'at');
+      if (ambushFirst || atFirstTrigger) {
+        const preIsAT = this.hasTag(d, 'at') && (a.cat === 'armor' || a.mech);
+        const preDmg = Math.max(0, this.attackPower(d, a) - (preIsAT ? (a.heavyArmor || 0) : 0));
+        if (ambushFirst) out.ambushFirst = preDmg;
+        else out.atFirst = preDmg;
+        remaining -= preDmg;
         if (remaining <= 0) { out.willDie = true; out.prevented = true; return out; }
       }
       const rawDmg = this.attackPower(a, d);
@@ -1134,15 +1139,18 @@
       this.armorReact(sideId, a);
       if (a.dead) { this.checkWin(); return true; }
 
-      // 3. 反坦先手：敌方装甲或机械化步兵攻击反坦单位时，反坦先造成伤害，若击杀则攻击无效
-      if ((a.cat === 'armor' || a.mech) && this.hasTag(d, 'at') && !d.dead) {
-        const atDmg = this.attackPower(d, a);
-        if (atDmg > 0) {
-          this.log(enemyId, '【反坦先手】「' + d.name + '」抢先迎击「' + a.name + '」，造成' + atDmg + '点伤害！', 'attack');
-          this.ev({ t: 'attack', from: d.uid, to: a.uid, dmg: atDmg, counter: true, text: '【反坦先手】' + d.name + ' 迎击 ' + a.name + ' (-' + atDmg + ')' });
-          this.dealDamage(a, atDmg, { kind: 'at_first' });
+      // 3. 伏击 / 反坦先手：目标在敌方攻击前抢先造成伤害，若击杀则攻击无效
+      const ambushFirst = this.hasTag(d, 'ambush');
+      const atFirstTrigger = (a.cat === 'armor' || a.mech) && this.hasTag(d, 'at');
+      if ((ambushFirst || atFirstTrigger) && !d.dead) {
+        const preDmg = this.attackPower(d, a);
+        if (preDmg > 0) {
+          const preLabel = ambushFirst ? '伏击' : '反坦先手';
+          this.log(enemyId, '【' + preLabel + '】「' + d.name + '」抢先' + (ambushFirst ? '伏击' : '迎击') + '「' + a.name + '」，造成' + preDmg + '点伤害！', 'attack');
+          this.ev({ t: 'attack', from: d.uid, to: a.uid, dmg: preDmg, counter: true, text: '【' + preLabel + '】' + d.name + ' ' + (ambushFirst ? '伏击' : '迎击') + ' ' + a.name + ' (-' + preDmg + ')' });
+          this.dealDamage(a, preDmg, ambushFirst ? { kind: 'ambush', attacker: d } : { kind: 'at_first' });
           if (a.dead) {
-            this.log(sideId, '「' + a.name + '」被反坦先手摧毁，攻击无效！', 'warn');
+            this.log(sideId, '「' + a.name + '」被' + preLabel + '摧毁，攻击无效！', 'warn');
             this.checkWin();
             return true;
           }
@@ -1740,9 +1748,7 @@
           return;
         }
         case 'illustrious': {
-          // 8F 皇家海军光辉号：将八张战斗机加入总部线，消灭所有敌方防空单位
-          const aaUnits = this.unitsOf(enemyId).filter(u => this.hasTag(u, 'antiair') || u.navy === 'aa');
-          aaUnits.forEach(u => this.destroy(u, '光辉舰载突击'));
+          // 8F 皇家海军光辉号：将八张战斗机加入总部线（不再消灭敌方防空单位）
           const empty = [];
           for (let i = 0; i < HQ_SLOTS; i++) if (!this.unitAt(sideId, 'hq', i)) empty.push(i);
           const n = Math.min(8, empty.length);
@@ -1753,7 +1759,7 @@
             this.placeUnit(u, sideId, 'hq', empty[i]);
             this.ev({ t: 'deploy', unit: u });
           }
-          this.log(sideId, '【皇家海军光辉号】消灭敌方 ' + aaUnits.length + ' 个防空单位，并将 ' + n + ' 架战斗机加入总部线！', 'buff');
+          this.log(sideId, '【皇家海军光辉号】将 ' + n + ' 架战斗机加入总部线！', 'buff');
           finish();
           return;
         }

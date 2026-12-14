@@ -322,5 +322,59 @@ console.log('13. 奋战（装甲击杀后再行动）');
     '步兵击杀目标后行动结束（无奋战不重置）');
 }
 
+/* ---------- 14. 伏击：狙击小组必定 / 突击步兵与精锐步兵约半数 / 先手击杀则攻击无效 ---------- */
+console.log('14. 伏击词条');
+{
+  ok(Object.keys(D.KEYWORDS).length === 23 && !!D.KEYWORDS.ambush, '词条总数为 23 且包含【伏击】');
+  const g = fresh('eagle', 'bear');
+  const snp = put(g, 'enemy', 'sniper', 'front', 0);
+  ok(g.hasTag(snp, 'ambush'), '狙击小组必定拥有【伏击】');
+  D.FACTION_ORDER.forEach(fid => {
+    const deck = D.buildDeck(fid);
+    const snipers = deck.filter(c => c.typeId === 'sniper');
+    ok(snipers.length > 0 && snipers.every(c => c.tags.indexOf('ambush') >= 0),
+      D.FACTIONS[fid].name + '牌库中的狙击小组全部拥有【伏击】');
+    ['elite', 'commando'].forEach(t => {
+      const arr = deck.filter(c => c.typeId === t);
+      const amb = arr.filter(c => c.tags.indexOf('ambush') >= 0).length;
+      ok(arr.length > 0 && amb > 0 && amb < arr.length,
+        D.FACTIONS[fid].name + '「' + t + '」约半数拥有【伏击】（' + amb + '/' + arr.length + '）');
+    });
+  });
+}
+{
+  const g = fresh();
+  const a = put(g, 'player', 'rifle', 'front', 0);
+  const d = put(g, 'enemy', 'sniper', 'front', 0);
+  a.ready = true;
+  g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
+  ok(a.dead && !d.dead && d.def === d.maxDef, '伏击先手击杀攻击方，敌方攻击无效且伏击方无伤');
+}
+{
+  const g = fresh();
+  const a = put(g, 'player', 'mtank', 'front', 0);
+  const d = put(g, 'enemy', 'sniper', 'front', 0);
+  a.ready = true;
+  g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
+  ok(d.dead && !a.dead && a.def === a.maxDef - 3, '伏击未能击杀时敌方攻击照常结算（装甲先受 3 伤，随后击杀狙击手）');
+}
+
+/* ---------- 15. 日本 0F 步兵 / 英国 8P 研发 ---------- */
+console.log('15. 日本 0F 步兵与英国 8P 研发');
+{
+  const rifle = D.buildCard('sakura', 'rifle');
+  ok(rifle.cost === 0 && rifle.atk === 3 && rifle.def === 1 && rifle.fuel === 1 && rifle.tags.indexOf('maneuver') >= 0,
+    '日本初始步兵为 0F 3-1-1 机动');
+  const g = fresh('lion', 'eagle');
+  const navy = D.buildCard('lion', 'lion_rd2');
+  navy.uid = g.newUid();
+  const aa = put(g, 'enemy', 'aagun', 'hq', 0);
+  g.state.active = 'player';
+  g.S('player').f = 20;
+  g.resolveNavySupport('player', navy);
+  ok(!aa.dead, '英国 8P 研发「皇家海军光辉号」不再消灭敌方防空单位');
+  ok(D.NAVY_EFFECTS.illustrious.desc.indexOf('消灭') < 0, '8P 研发说明已移除消灭防空单位效果');
+}
+
 console.log('\n结果: ' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

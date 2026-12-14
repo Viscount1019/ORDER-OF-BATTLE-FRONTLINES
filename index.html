@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0c100e">
 <title>战斗序列：战线 · ORDER OF BATTLE: FRONTLINES</title>
 <link rel="stylesheet" href="css/style.css">
 <script>
@@ -35,7 +36,9 @@
 
       <div class="menu-body">
         <div class="menu-left">
-          <div class="sec-label">选择指挥阵营 · SELECT FACTION</div>
+          <div class="sec-label">选择指挥阵营 · SELECT FACTION
+            <button id="btnDeckView" class="btn tiny ghost deck-open-btn" title="查阅各阵营全部卡牌">牌库阅览</button>
+          </div>
           <div id="factionGrid" class="faction-grid"></div>
         </div>
 
@@ -113,6 +116,7 @@
         <input id="sfxVol" type="range" min="0" max="100" value="80" class="bgm-vol" title="音效音量">
         <button id="btnVoice" class="btn tiny" title="士兵配音开关">语音</button>
         <button id="btnSpeed" class="btn tiny" title="AI 行动节奏：慢速 2s / 标准 1.2s / 极速 0.4s（AI回合长按空格快进）">2.0s</button>
+        <button id="btnSidebar" class="btn tiny mobile-only" title="战术档案与战地电报">档案</button>
         <button id="btnRules" class="btn tiny">规则</button>
         <button id="btnQuit" class="btn tiny danger">撤退</button>
         <span class="topbar-author" title="独立设计者">独立设计者 Viscount</span>
@@ -219,6 +223,11 @@
   <div id="toast" class="toast"></div>
   <div id="fx" class="fx-layer"></div>
   <div id="dragGhost" class="drag-ghost hidden"></div>
+  <div id="rotateHint" class="rotate-hint">
+    <div class="rotate-icon">⟳</div>
+    <b>请横屏游玩</b>
+    <span>ROTATE YOUR DEVICE TO LANDSCAPE</span>
+  </div>
 </div>
 
 <script src="js/data.js"></script>

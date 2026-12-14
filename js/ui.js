@@ -514,11 +514,95 @@
       </div>`;
   }
 
+  /* ============================================================
+   *  阵营选择 · 牌库阅览
+   * ============================================================ */
+  function deckCardTile(card, countText) {
+    const tags = (card.tags || []).filter(t => KEY[t]).map(t => KEY[t].n);
+    const stat = card.cat === 'navy'
+      ? `${card.cost}F · 海军`
+      : `${card.cost}F · ${card.atk}-${card.def}-${card.fuel}`;
+    const desc = card.cat === 'navy' && card.desc ? card.desc : '';
+    return `<div class="deck-tile-wrap">
+      <div class="deck-tile-frame">
+        ${cardHTML(card, { hand: true, extra: 'deck-tile' })}
+        <span class="deck-count">${countText}</span>
+      </div>
+      <div class="deck-tile-kw"><b>${stat}</b><span>${tags.length ? tags.join(' · ') : '无特殊词条'}${desc ? (tags.length ? ' · ' : '') + desc : ''}</span></div>
+    </div>`;
+  }
+
+  function deckViewHTML(fid) {
+    const f = D.FACTIONS[fid];
+    const deck = D.buildDeck(fid);
+    const groups = new Map();
+    deck.forEach(card => {
+      const key = card.typeId + (card.tags.indexOf('ambush') >= 0 ? '|ambush' : '|base');
+      if (!groups.has(key)) groups.set(key, { card, count: 0 });
+      groups.get(key).count++;
+    });
+    const catOrder = ['infantry', 'armor', 'mobinf', 'artillery', 'air', 'navy'];
+    const deckGroups = [...groups.values()].sort((a, b) => {
+      const ca = catOrder.indexOf(a.card.cat), cb = catOrder.indexOf(b.card.cat);
+      return ca - cb || a.card.cost - b.card.cost || a.card.name.localeCompare(b.card.name, 'zh') ||
+        (a.card.tags.indexOf('ambush') >= 0 ? 1 : 0) - (b.card.tags.indexOf('ambush') >= 0 ? 1 : 0);
+    });
+    const rifle = D.buildCard(fid, 'rifle');
+    const strike = D.buildCard(fid, 'navystrike');
+    const research = D.getResearchProjects(fid);
+    const tabs = D.FACTION_ORDER.map(id => {
+      const ff = D.FACTIONS[id];
+      return `<button data-deck-faction="${id}" class="${id === fid ? 'active' : ''}" style="--fc:${ff.accent}">${ff.name}<span>${ff.code}</span></button>`;
+    }).join('');
+    return `<div class="deck-view">
+      <div class="deck-tabs">${tabs}</div>
+      <div class="deck-summary" style="--fc:${f.accent}">
+        <div class="deck-summary-main">
+          <b>${f.name} · ${f.country}</b>
+          <span>${f.passive.name}：${f.passive.desc}</span>
+        </div>
+        <div class="deck-summary-stats">
+          <span>特色牌库 <b>60</b> 张</span>
+          <span>0F 填线 <b>上限6</b></span>
+          <span>研发王牌 <b>3</b> 张</span>
+        </div>
+      </div>
+      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数）。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】。0F 填线步兵每回合补充，不计入 60 张特色牌库。</p>
+      <h3 class="deck-sec-title">开局 0F 填线步兵</h3>
+      <div class="deck-grid">${deckCardTile(rifle, '补给')}</div>
+      <h3 class="deck-sec-title">开局通用指令</h3>
+      <div class="deck-grid">${deckCardTile(strike, '×1')}</div>
+      <h3 class="deck-sec-title">特色牌库 · 60 张</h3>
+      <div class="deck-grid">${deckGroups.map(g => deckCardTile(g.card, '×' + g.count)).join('')}</div>
+      <h3 class="deck-sec-title">阵营研发王牌 · 3 张</h3>
+      <div class="deck-grid">${research.map(c => deckCardTile(c, '×1')).join('')}</div>
+    </div>`;
+  }
+
+  function openDeckModal(fid) {
+    let cur = D.FACTIONS[fid] ? fid : (UI.faction || 'eagle');
+    openModal({
+      title: '牌 库 阅 览 · DECK INSPECTOR',
+      body: deckViewHTML(cur),
+      foot: '<button class="btn" data-close="1">关闭</button>',
+      wide: true,
+      closable: true,
+      onBodyClick: (e) => {
+        const tab = e.target.closest('[data-deck-faction]');
+        if (!tab) return;
+        cur = tab.dataset.deckFaction;
+        $('modalBody').innerHTML = deckViewHTML(cur);
+        $('modalBody').scrollTop = 0;
+      },
+      onFootClick: (e, close) => { if (e.target.closest('[data-close]')) close(); }
+    });
+  }
+
   function buildMenu() {
     const grid = $('factionGrid');
     grid.innerHTML = D.FACTION_ORDER.map(id => {
       const f = D.FACTIONS[id];
-      return `<button class="faction-card" data-faction="${id}" style="--fc:${f.accent}">
+      return `<div class="faction-card" role="button" tabindex="0" data-faction="${id}" style="--fc:${f.accent}">
         <div class="fc-top">
           <span class="fc-emblem">${factionEmblem(id)}</span>
           <div>
@@ -528,20 +612,34 @@
           <span class="fc-style">${f.style}</span>
         </div>
         <div class="fc-desc">${f.desc}</div>
-        <div class="fc-passive"><b>${f.passive.name}</b>${f.passive.desc}</div>
-      </button>`;
+        <div class="fc-bottom">
+          <div class="fc-passive"><b>${f.passive.name}</b>${f.passive.desc}</div>
+          <button class="fc-deck-btn" data-deck="${id}" title="查阅${f.name}全部卡牌">牌库阅览</button>
+        </div>
+      </div>`;
     }).join('');
 
-    grid.querySelectorAll('.faction-card').forEach(btn => {
-      btn.addEventListener('click', () => {
+    grid.querySelectorAll('.faction-card').forEach(card => {
+      const select = () => {
         grid.querySelectorAll('.faction-card').forEach(b => b.classList.remove('selected'));
-        btn.classList.add('selected');
-        UI.faction = btn.dataset.faction;
+        card.classList.add('selected');
+        UI.faction = card.dataset.faction;
         $('menu').setAttribute('data-preview-faction', UI.faction);
         renderFactionPreview(UI.faction);
         const startBtn = $('btnStart');
         startBtn.disabled = false;
         startBtn.textContent = '以 ' + D.FACTIONS[UI.faction].name + ' 部署开战';
+      };
+      card.addEventListener('click', (e) => {
+        const deckBtn = e.target.closest('[data-deck]');
+        if (deckBtn) { openDeckModal(deckBtn.dataset.deck); return; }
+        select();
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.target !== card) return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        select();
       });
     });
 
@@ -555,6 +653,8 @@
 
     $('btnStart').addEventListener('click', () => startGame());
     $('btnRulesMenu').addEventListener('click', () => openRules());
+    const deckViewBtn = $('btnDeckView');
+    if (deckViewBtn) deckViewBtn.addEventListener('click', () => openDeckModal(UI.faction || 'eagle'));
     const tutBtn = $('btnTutorial');
     if (tutBtn) tutBtn.addEventListener('click', startTutorial);
     const campBtn = $('btnCampaigns');
@@ -747,6 +847,10 @@
     UI.tutorialMode = false;
     const tb = $('tutorialBar');
     if (tb) tb.classList.add('hidden');
+    const sb = $('sidebar');
+    if (sb) sb.classList.remove('mobile-open');
+    const sbBtn = $('btnSidebar');
+    if (sbBtn) sbBtn.textContent = '档案';
     BGM.start(UI.faction);
     render();
     resize();
@@ -805,6 +909,7 @@
         })()}
         ${u.sluggish ? '<div class="sluggish-badge" title="迟滞：本回合无法移动">迟滞</div>' : ''}
         ${opts.covered ? '<div class="cover-shield-badge" title="受相邻友军【掩护】保护">🛡掩护</div>' : ''}
+        ${(u.tags || []).indexOf('ambush') >= 0 ? '<div class="ambush-badge" title="伏击：敌方攻击时先手反击，击杀则攻击无效">伏</div>' : ''}
         <div class="c-name">${u.name || ''}</div>
         <div class="c-art">${unitArt(u)}</div>
         <div class="c-tags">${tags}</div>
@@ -935,10 +1040,11 @@
     document.querySelectorAll('.hz-cards').forEach(box => {
       const n = box.querySelectorAll('.card').length;
       if (n <= 1) { box.style.setProperty('--z-overlap', '0px'); return; }
-      const W = Math.max(68, box.clientWidth - 4);
-      const cw = 68;
+      const sample = box.querySelector('.card');
+      const cw = sample ? Math.round(sample.getBoundingClientRect().width) || 68 : 68;
+      const W = Math.max(cw, box.clientWidth - 4);
       const needed = Math.ceil((n * cw - W) / (n - 1));
-      const overlap = Math.max(6, Math.min(cw - 10, needed));
+      const overlap = Math.max(4, Math.min(cw - 8, needed));
       box.style.setProperty('--z-overlap', '-' + overlap + 'px');
     });
   }
@@ -1614,6 +1720,7 @@
     if (pv.kills) pills.push('<span class="cp-pill kill">可击毁</span>');
     if (pv.aaRisk) pills.push('<span class="cp-pill warn">⚠ 敌防空拦截 -' + pv.aaRisk + '</span>');
     if (pv.atIntercept) pills.push('<span class="cp-pill warn">⚠ 敌反坦拦截 -' + pv.atIntercept + '</span>');
+    if (pv.ambushFirst) pills.push('<span class="cp-pill warn">⚠ 敌伏击先手 -' + pv.ambushFirst + '</span>');
     if (pv.atFirst) pills.push('<span class="cp-pill warn">⚠ 敌反坦先手 -' + pv.atFirst + '</span>');
     if (pv.mutual50) pills.push('<span class="cp-pill warn">⚠ 50% 同归于尽</span>');
     if (pv.willSluggish) pills.push('<span class="cp-pill warn">⚡ 触发迟滞</span>');
@@ -2113,6 +2220,10 @@
     UI.tutorialMode = false;
     const tb = $('tutorialBar');
     if (tb) tb.classList.add('hidden');
+    const sb = $('sidebar');
+    if (sb) sb.classList.remove('mobile-open');
+    const sbBtn = $('btnSidebar');
+    if (sbBtn) sbBtn.textContent = '档案';
     $('game').classList.add('hidden');
     $('menu').classList.remove('hidden');
     const startBtn = $('btnStart');
@@ -2138,6 +2249,7 @@
     {
       title: '隐蔽狙击、反人员压制与掩护',
       body: `<b>隐蔽</b>：无法被压制；在己方预备线可直接狙击正前方战场（前线/预备线）同列步兵且<b>不受反击</b>。<br>
+        <b>伏击</b>：敌方单位攻击时先对其造成等同于自身攻击力的伤害；若击杀，则该次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。<br>
         <b>反人员</b>（重机枪/喷火坦克/精锐步兵）：攻击后<b>直接在战场上点击高亮的敌方步兵/机动步兵</b>将其压制！<br>
         <b>掩护</b>保护相邻非掩护友军；但互相掩护的单位都可以被攻击（避免苏联步兵墙死锁）。
         <div class="tut-try">实战演练：点选预备线 COL A 的「毛瑟狙击组」，直接无伤狙击正前方敌军步兵；再点选前线 COL C「MG42重机枪班」攻击敌军，然后在战场上直接点击高亮敌军步兵触发【反人员】压制！</div>`,
@@ -2381,6 +2493,7 @@
         <h3>战斗、重甲、迟滞与 50% 同归于尽</h3>
         <p>攻击造成等同于攻击力的伤害，防御力降到 0 即被消灭；<b>反击</b>：被攻击单位存活时反击；若被击杀但反击足以消灭攻击方，有 <b>50% 几率同归于尽</b>。炮兵无法反击。<br>
         <b>重甲（1/2/3）</b>：减免等同于重甲数值的<span class="kw">反坦</span>/<span class="kw">防空</span>伤害。当拥有重甲的装甲单位被反坦单位主动攻击且未受伤害（0伤）时，触发<span class="kw">迟滞</span>（下回合无法移动）。<br>
+        <b>伏击</b>：敌方单位攻击时，先对其造成等同于自身攻击力的伤害；若击杀，则该次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。<br>
         <b>奋战</b>：轻型与中型坦克固有词条——若攻击击杀敌方单位，可再次移动并攻击（每回合限一次）。防空坦克、坦克歼击车与重型坦克不拥有。</p>
         <h3>五分区手牌与抽牌规则</h3>
         <p>特色牌库 <b>60 张</b>（不含 0F 填线步兵）。手牌区分为<b>填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位</b>五区。每回合开始自动获得 <b>2 张 0F 填线步兵</b>（不占手牌上限）并从牌库<b>抽 1 张牌</b>；特色+研发手牌上限 <b>10 张</b>，手牌已满时抽牌自动弃置并扣减牌库。</p>
@@ -2450,7 +2563,7 @@
               <td>${tags}${u.noattack ? ' <span class="kw">无法主动攻击</span>' : ''}</td></tr>`;
           }).join('')}
         </table>`;
-      }).join('') + `<p class="note">装甲与炮兵攻击后需要装弹，下一个己方回合无法攻击。轻型与中型坦克（含装甲侦察车、喷火坦克与研发中型坦克）拥有【奋战】词条：攻击击杀敌方单位后可再次移动并攻击。同一兵种在不同阵营拥有不同名称与数值修正，详见各阵营。</p>`;
+      }).join('') + `<p class="note">装甲与炮兵攻击后需要装弹，下一个己方回合无法攻击。轻型与中型坦克（含装甲侦察车、喷火坦克与研发中型坦克）拥有【奋战】词条：攻击击杀敌方单位后可再次移动并攻击。狙击小组必定拥有【伏击】；突击步兵与精锐步兵约半数卡牌拥有【伏击】。同一兵种在不同阵营拥有不同名称与数值修正，详见各阵营。</p>`;
     }
     if (tab === 'air') {
       return `
@@ -2535,6 +2648,12 @@
     const skipBtn = $('btnTargetSkip');
     if (skipBtn) skipBtn.addEventListener('click', () => { UI.engineerSubOpt = null; doChoose('skip'); });
     $('btnRules').addEventListener('click', () => openRules());
+    const sidebarBtn = $('btnSidebar');
+    if (sidebarBtn) sidebarBtn.addEventListener('click', () => {
+      const sb = $('sidebar');
+      const open = sb.classList.toggle('mobile-open');
+      sidebarBtn.textContent = open ? '收起' : '档案';
+    });
     $('btnQuit').addEventListener('click', () => {
       if (!UI.game) return;
       openModal({

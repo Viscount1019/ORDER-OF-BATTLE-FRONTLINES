@@ -3,6 +3,10 @@
 Design language: olive-black war room, brass instrumentation, editorial
 typography, restrained motion. The trailer covers the interface, five
 factions, the unit system, the frontline rules and all 22 keywords.
+
+Archive note: this script reproduces the V2 trailer recorded with 22
+keywords. The current game (see the repository README) has 23 keywords,
+including "伏击 / Ambush", and supports mobile landscape play.
 """
 from __future__ import annotations
 

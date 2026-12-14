@@ -24,6 +24,7 @@
     if (u.tags.indexOf('stealth') >= 0) v += 1.5;
     if (u.tags.indexOf('antipersonnel') >= 0) v += 1.5;
     if (u.tags.indexOf('antiair') >= 0) v += 1.2;
+    if (u.tags.indexOf('ambush') >= 0) v += 2;
     if (u.heavyArmor) v += u.heavyArmor * 1.4;
     return v;
   }
@@ -214,7 +215,7 @@
     if (kills && tag(d, 'blockair')) s += 3;
     // 突入我方纵深的敌军必须优先清除
     if (d.pos.owner === side) s += 4.5;
-    const preLoss = preview.aaRisk + preview.atIntercept + preview.atFirst;
+    const preLoss = preview.aaRisk + preview.atIntercept + preview.atFirst + (preview.ambushFirst || 0);
     if (preLoss > 0) s -= 1.2 + Math.min(preLoss, a.def) / Math.max(1, a.def);
     if (preview.willSluggish) s += 0.8;
     return s;

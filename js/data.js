@@ -1,6 +1,6 @@
 /* =============================================================
  *  《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》卡牌数据层
- *  60 张牌库 / 六大阵营专属兵种与研发体系 / 0F 步兵平衡体系
+ *  60 张牌库 / 六大阵营专属兵种与研发体系 / 0F 步兵平衡体系 / 伏击词条
  * ============================================================= */
 (function (root) {
   'use strict';
@@ -26,10 +26,15 @@
     immobile: { n: '固定', d: '无法移动，只能部署在战场外（总部线、海军线）。' },
     stealth: { n: '隐蔽', d: '无法被压制；在己方预备线时可直接攻击正前方战场的步兵单位，且不受到反击伤害。' },
     antipersonnel: { n: '反人员', d: '攻击后选择一个敌方步兵或机动步兵单位，将其压制（隐蔽单位免疫压制）。' },
+    ambush: { n: '伏击', d: '敌方单位攻击时，先对其造成等同于自身攻击力的伤害；若击杀敌方，则敌方此次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。' },
     heavy_armor: { n: '重甲', d: '减免等同于重甲数值的反坦/防空伤害。' },
     sluggish: { n: '迟滞', d: '拥有重甲的装甲单位被反坦单位主动攻击且未受到伤害时触发，下个回合无法移动。' },
     strive: { n: '奋战', d: '若攻击击杀敌方单位，可再次移动并攻击（每回合限一次）。仅轻型与中型坦克拥有。' }
   };
+
+  /* 伏击：狙击小组必定拥有；突击步兵/精锐步兵在构筑牌库时约半数卡牌获得 */
+  const AMBUSH_CERTAIN_TYPES = ['sniper'];
+  const AMBUSH_POSSIBLE_TYPES = ['elite', 'commando'];
 
   /* 奋战词条仅赋予轻型/中型坦克（含同底盘衍生的装甲侦察车与喷火坦克，以及研发中型坦克） */
   const STRIVE_TYPES = ['ltank', 'recon_armor', 'mtank', 'flame', 'eagle_rd2', 'bear_rd2'];
@@ -165,7 +170,7 @@
     dockyard: { name: '船坞扩建', desc: '获得额外2个F槽位。', cost: 4 },
     snipe: { name: '精确打击', desc: '消灭一个敌方单位。', cost: 6 },
     annihilate: { name: '歼灭指令', desc: '消灭一个敌方单位；可清除突入我方预备线的敌军。不结束回合。', cost: 2 },
-    illustrious: { name: '光辉舰载突击', desc: '将最多8架战斗机加入总部线，并消灭所有敌方防空单位（高射炮/防空舰/防空战机）。', cost: 8 },
+    illustrious: { name: '光辉舰载突击', desc: '将最多8架战斗机加入总部线。', cost: 8 },
     missouri: { name: '密苏里齐射', desc: '消灭敌方前线与预备线所有装甲与炮兵单位，并使下个己方回合额外获得6F且抽3张牌。', cost: 10 },
     hundred_regiments: { name: '百团总攻', desc: '在我方所有空的预备线与前线格子部署3/3机动游击反坦步兵，并对敌方前线与预备线所有单位造成3点伤害（不结束回合）。', cost: 8 }
   };
@@ -249,11 +254,11 @@
     sakura: {
       id: 'sakura', name: '日本', code: '樱花', country: '樱花军团', hqName: '大本营指挥所',
       color: '#a4555c', accent: '#f0b8bd',
-      desc: '优质步兵多为消耗兵种，海空中上，抢占先机。0F 步兵高攻机动（2/1 机动），步兵费用低廉可快速铺场。',
+      desc: '优质步兵多为消耗兵种，海空中上，抢占先机。0F 步兵高攻机动（3/1 机动），步兵费用低廉可快速铺场。',
       style: '步兵抢攻',
       passive: { name: '先手突袭', desc: '步兵部署费用-1（最低0）；初始步兵拥有机动，可部署当回合即可行动。' },
       mods: {
-        rifle: { cost: 0, atk: 1, def: -1, addTags: ['maneuver'] }, // 0F 2-1-1 机动
+        rifle: { cost: 0, atk: 2, def: -1, addTags: ['maneuver'] }, // 0F 3-1-1 机动
         atinf: { cost: -1 }, aainf: { cost: -1 }, engineer: { cost: -1 }, elite: { cost: -1 },
         sniper: { cost: -1 }, hmg: { cost: -1 }, commando: { cost: -1 },
         mob: { cost: -1 },
@@ -413,6 +418,8 @@
       }
       if (factionId === 'bear' && def.cat === 'armor') def.def += 1;
     }
+    // 伏击：狙击小组必定拥有；突击步兵/精锐步兵的伏击由 buildDeck 按牌序赋予约半数卡牌
+    if (AMBUSH_CERTAIN_TYPES.indexOf(typeId) >= 0 && tags.indexOf('ambush') < 0) tags.push('ambush');
     // 奋战：仅轻型/中型坦克（白名单）固有词条，防空坦克、坦克歼击车、重型坦克不拥有
     if (STRIVE_TYPES.indexOf(typeId) >= 0 && tags.indexOf('strive') < 0) tags.push('strive');
     return {
@@ -473,7 +480,15 @@
     }
     const deck = [];
     entries.forEach(e => {
-      for (let i = 0; i < e.count; i++) deck.push(buildCard(factionId, e.type));
+      const ambushCount = AMBUSH_POSSIBLE_TYPES.indexOf(e.type) >= 0 ? Math.max(1, Math.floor(e.count / 2)) : 0;
+      for (let i = 0; i < e.count; i++) {
+        const card = buildCard(factionId, e.type);
+        // 约半数突击步兵/精锐步兵卡牌获得伏击（按牌序赋予，构筑结果稳定可复现）
+        if (i < ambushCount && card.tags.indexOf('ambush') < 0) {
+          card.tags.push('ambush');
+        }
+        deck.push(card);
+      }
     });
     return deck;
   }
@@ -489,6 +504,8 @@
     FACTION_ORDER: FACTION_ORDER,
     DECK_SIZE: DECK_SIZE,
     STRIVE_TYPES: STRIVE_TYPES,
+    AMBUSH_CERTAIN_TYPES: AMBUSH_CERTAIN_TYPES,
+    AMBUSH_POSSIBLE_TYPES: AMBUSH_POSSIBLE_TYPES,
     buildCard: buildCard,
     getResearchProjects: getResearchProjects,
     buildDeck: buildDeck
