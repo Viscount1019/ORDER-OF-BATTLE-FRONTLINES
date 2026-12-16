@@ -26,7 +26,7 @@
           <div class="brand-author">独立设计者 Viscount</div>
         </div>
         <div class="menu-head-right">
-          <div class="meta-pill">60张特色牌库 · 六列战线 · 16F经费 · 牌局科技研发</div>
+          <div class="meta-pill">80张特色牌库 · 战术卡三选一 · 六列战线 · 牌局科技研发</div>
           <button id="btnTutorial" class="btn primary">新手教程</button>
           <button id="btnCampaigns" class="btn ghost">历史战役</button>
           <button id="btnStats" class="btn ghost">战绩</button>
@@ -52,6 +52,19 @@
 
       <footer class="menu-foot">
         <div class="menu-foot-controls">
+          <div class="menu-bgm">
+            <span class="label">阵营军乐</span>
+            <select id="menuBgmSelect" class="enemy-select menu-bgm-select" title="选择阵营选择界面 BGM">
+              <option value="white_eagle" selected>美国（白鹰）</option>
+              <option value="eagle">德国（黑鹰）</option>
+              <option value="lion">英国（雄狮）</option>
+              <option value="sakura">日本（樱花）</option>
+              <option value="bear">苏联（棕熊）</option>
+              <option value="dragon">中国（苍龙）</option>
+            </select>
+            <button id="btnMenuBgm" class="btn tiny" title="阵营选择界面 BGM 开关">BGM</button>
+            <input id="menuBgmVol" type="range" min="0" max="100" value="50" class="bgm-vol" title="阵营选择界面 BGM 音量">
+          </div>
           <div class="difficulty">
             <span class="label">敌军指挥等级</span>
             <div id="diffGroup" class="segmented">
@@ -88,7 +101,7 @@
         <div class="cmd-info">
           <div class="cmd-row">
             <span class="cmd-name" id="enemyName">敌方</span>
-            <span class="cmd-res" id="enemyRes">手牌 9 · F 4 · P 0</span>
+            <span class="cmd-res" id="enemyRes">手牌 8 · F 4 · P 0</span>
           </div>
           <div class="hp-track"><div class="hp-fill" id="enemyHpFill"></div><span id="enemyHpText">35 / 35</span></div>
         </div>
@@ -116,12 +129,23 @@
         <input id="sfxVol" type="range" min="0" max="100" value="80" class="bgm-vol" title="音效音量">
         <button id="btnVoice" class="btn tiny" title="士兵配音开关">语音</button>
         <button id="btnSpeed" class="btn tiny" title="AI 行动节奏：慢速 2s / 标准 1.2s / 极速 0.4s（AI回合长按空格快进）">2.0s</button>
+        <button id="btnUndo" class="btn tiny" title="撤销最近一次玩家行动（Ctrl+Z）" disabled>撤销</button>
+        <button id="btnDiscard" class="btn tiny" title="仅在特色手牌已满时可弃置 1 张，获得 2F" disabled>弃牌 +2F</button>
         <button id="btnSidebar" class="btn tiny mobile-only" title="战术档案与战地电报">档案</button>
         <button id="btnRules" class="btn tiny">规则</button>
         <button id="btnQuit" class="btn tiny danger">撤退</button>
         <span class="topbar-author" title="独立设计者">独立设计者 Viscount</span>
       </div>
     </header>
+
+    <!-- 左侧战术卡（开局三选一，独立于手牌区） -->
+    <aside id="tacticPanel" class="tactic-panel" title="点击查看并发动战术卡">
+      <div class="tp-kicker">战术卡 · TACTIC</div>
+      <div class="tp-icon">★</div>
+      <div class="tp-name">待选择</div>
+      <div class="tp-desc">开局从三张阵营战术卡中选择一张。</div>
+      <div class="tp-state">未选择</div>
+    </aside>
 
     <!-- 中央主战区（全屏响应式战区沙盘） -->
     <main class="war-map" id="warMap">
@@ -140,7 +164,7 @@
       <div id="combatPreview" class="combat-preview hidden"></div>
       <div id="tutorialBar" class="tutorial-bar hidden">
         <div class="tut-head">
-          <span class="tut-step" id="tutStep">第 1 / 6 课</span>
+          <span class="tut-step" id="tutStep">第 1 / 8 课</span>
           <b class="tut-title" id="tutTitle">教程标题</b>
           <span class="tut-done-badge hidden" id="tutDone">✓ 演练达成</span>
           <button id="btnTutExit" class="mini" title="退出教程">✕</button>
@@ -191,7 +215,9 @@
           </button>
         </div>
         <div class="console-row compact">
-          <div class="mini-stat"><span>手牌 / 牌库</span><b><i id="handCount">9</i><em id="deckCount"> / 55</em></b></div>
+          <div class="mini-stat" title="特色+研发手牌上限 12；0F 填线步兵另计（手牌区上限 6）">
+            <span>特色手牌 / 牌库</span><b><i id="handCount">4</i><em id="handLimit"> / 12</em><em id="deckCount"> · 76</em></b>
+          </div>
           <div class="mini-stat passive-pill" id="passiveBox" title=""><span>阵营特性</span><b id="passiveName">—</b></div>
         </div>
       </div>
@@ -223,11 +249,6 @@
   <div id="toast" class="toast"></div>
   <div id="fx" class="fx-layer"></div>
   <div id="dragGhost" class="drag-ghost hidden"></div>
-  <div id="rotateHint" class="rotate-hint">
-    <div class="rotate-icon">⟳</div>
-    <b>请横屏游玩</b>
-    <span>ROTATE YOUR DEVICE TO LANDSCAPE</span>
-  </div>
 </div>
 
 <script src="js/data.js"></script>

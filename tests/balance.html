@@ -33,7 +33,7 @@
   D.FACTION_ORDER.forEach(f => {
     const deck = D.buildDeck(f);
     const hasRifle = deck.some(c => c.typeId === 'rifle');
-    ok(deck.length === 60 && !hasRifle, D.FACTIONS[f].name + '（' + D.FACTIONS[f].code + '）牌库 60 张（不含0F填线步兵）');
+    ok(deck.length === 80 && !hasRifle, D.FACTIONS[f].name + '（' + D.FACTIONS[f].code + '）牌库 80 张（不含0F填线步兵）');
   });
 
   // 去除初始总部左右防空/反坦步兵 & 0F步兵词条 & 满手牌自动弃牌减2牌库
@@ -229,6 +229,7 @@
       case 'ability': return g.useAbility(side, act.unitUid, act.abilityId);
       case 'choose': return g.choose(side, act.optionId, act.targetUid);
       case 'research': return g.research(side, act.typeId);
+      case 'tactic': return g.activateTactic(side);
     }
   }
 

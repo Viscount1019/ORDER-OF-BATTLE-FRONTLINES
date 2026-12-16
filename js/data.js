@@ -1,6 +1,6 @@
 /* =============================================================
  *  《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》卡牌数据层
- *  60 张牌库 / 六大阵营专属兵种与研发体系 / 0F 步兵平衡体系 / 伏击词条
+ *  80 张牌库 / 六大阵营专属兵种、战术卡与研发体系 / 0F 步兵平衡体系 / 伏击词条
  * ============================================================= */
 (function (root) {
   'use strict';
@@ -114,7 +114,7 @@
     /* 海军 · 炮击型（4F，持续在场，每个敌方回合开始时对敌方所有单位造成1点伤害；只能由敌方炮击型海军或空军消灭） */
     navyshell: { cat: 'navy', cost: 4, atk: 1, def: 4, fuel: 0, tags: ['immobile', 'shelling'], immobile: true, place: 'navy', navy: 'shell', art: 'battleship' },
 
-    /* 海军 · 歼灭指令（开局配发，用于清除突入预备线的敌军；不结束回合） */
+    /* 海军 · 歼灭指令（每 2 个己方回合配发，用于清除突入预备线的敌军；不结束回合） */
     navystrike: { cat: 'navy', cost: 2, atk: 0, def: 3, fuel: 0, tags: [], place: 'navy', navy: 'support', effect: 'annihilate', art: 'strike' },
 
     /* ================= 阵营研发专属单位（重置版：深度契合各国特色与最新词条体系） ================= */
@@ -175,6 +175,118 @@
     hundred_regiments: { name: '百团总攻', desc: '在我方所有空的预备线与前线格子部署3/3机动游击反坦步兵，并对敌方前线与预备线所有单位造成3点伤害（不结束回合）。', cost: 8 }
   };
 
+  /* ---------------- 战术卡（开局三选一，不占手牌，每局可发动一次） ----------------
+   * effect.kind:
+   *   fuel_zero  —— 符合条件的友方单位本回合油费为0
+   *   fuel_minus —— 符合条件的友方单位本回合油费减少 amount
+   * effect 过滤：cat / cats / ids / tags / tagsAny / rows
+   * effect 附加：atk（本回合攻击力加成）、strive（本回合获得奋战）
+   */
+  const TACTICS = {
+    eagle: [
+      {
+        id: 'eagle_blitz', name: '闪电战', icon: '⚡', tag: '装甲突击',
+        desc: '本回合所有友方轻型/中型坦克（含装甲侦察车、喷火坦克与研发中型坦克）油费为 0。',
+        effect: { kind: 'fuel_zero', ids: ['ltank', 'mtank', 'recon_armor', 'flame', 'eagle_rd2', 'bear_rd2'] }
+      },
+      {
+        id: 'eagle_pincer', name: '钳形攻势', icon: '✂', tag: '步兵机动',
+        desc: '本回合所有拥有【机动】的友方步兵油费为 0。',
+        effect: { kind: 'fuel_zero', cat: 'infantry', tags: ['maneuver'] }
+      },
+      {
+        id: 'eagle_breakthrough', name: '突破', icon: '▲', tag: '全线突击',
+        desc: '本回合所有友方单位获得【奋战】且油费 -1。',
+        effect: { kind: 'fuel_minus', amount: 1, strive: true }
+      }
+    ],
+    lion: [
+      {
+        id: 'lion_royal_air', name: '皇家空袭', icon: '✈', tag: '制空打击',
+        desc: '本回合所有友方空军油费为 0。',
+        effect: { kind: 'fuel_zero', cat: 'air' }
+      },
+      {
+        id: 'lion_escort', name: '舰队护航', icon: '⚓', tag: '海空协同',
+        desc: '本回合所有友方海军线与总部线单位油费 -1。',
+        effect: { kind: 'fuel_minus', amount: 1, rows: ['navy', 'hq'] }
+      },
+      {
+        id: 'lion_ground', name: '陆战动员', icon: '◆', tag: '步兵固守',
+        desc: '本回合所有友方步兵与装甲单位油费 -1。',
+        effect: { kind: 'fuel_minus', amount: 1, cats: ['infantry', 'armor'] }
+      }
+    ],
+    sakura: [
+      {
+        id: 'sakura_banzai', name: '武士道突击', icon: '⚔', tag: '步兵突击',
+        desc: '本回合所有友方步兵油费为 0。',
+        effect: { kind: 'fuel_zero', cat: 'infantry' }
+      },
+      {
+        id: 'sakura_night', name: '夜间突袭', icon: '☾', tag: '机动奇袭',
+        desc: '本回合所有拥有【机动】的友方单位油费为 0。',
+        effect: { kind: 'fuel_zero', tags: ['maneuver'] }
+      },
+      {
+        id: 'sakura_kessen', name: '舰队决战', icon: '✈', tag: '海空决战',
+        desc: '本回合所有友方空军油费为 0 且攻击力 +1。',
+        effect: { kind: 'fuel_zero', cat: 'air', atk: 1 }
+      }
+    ],
+    white_eagle: [
+      {
+        id: 'us_industry', name: '工业动员', icon: '⚙', tag: '全面运营',
+        desc: '本回合所有友方单位油费 -1。',
+        effect: { kind: 'fuel_minus', amount: 1 }
+      },
+      {
+        id: 'us_air', name: '空中优势', icon: '✈', tag: '制空权',
+        desc: '本回合所有友方空军油费为 0 且攻击力 +1。',
+        effect: { kind: 'fuel_zero', cat: 'air', atk: 1 }
+      },
+      {
+        id: 'us_amphib', name: '两栖登陆', icon: '⚓', tag: '登陆作战',
+        desc: '本回合所有友方步兵与机动步兵油费为 0。',
+        effect: { kind: 'fuel_zero', cats: ['infantry', 'mobinf'] }
+      }
+    ],
+    bear: [
+      {
+        id: 'bear_deep', name: '大纵深', icon: '▲', tag: '装甲洪流',
+        desc: '本回合所有友方装甲单位油费为 0。',
+        effect: { kind: 'fuel_zero', cat: 'armor' }
+      },
+      {
+        id: 'bear_mass', name: '人海冲锋', icon: '★★', tag: '步兵冲锋',
+        desc: '本回合所有友方步兵油费为 0。',
+        effect: { kind: 'fuel_zero', cat: 'infantry' }
+      },
+      {
+        id: 'bear_barrage', name: '炮火准备', icon: '◎', tag: '火力准备',
+        desc: '本回合所有友方炮兵与空军单位油费为 0。',
+        effect: { kind: 'fuel_zero', cats: ['artillery', 'air'] }
+      }
+    ],
+    dragon: [
+      {
+        id: 'dragon_guerrilla', name: '游击战', icon: '☆', tag: '游击消耗',
+        desc: '本回合所有友方步兵与机动步兵油费为 0。',
+        effect: { kind: 'fuel_zero', cats: ['infantry', 'mobinf'] }
+      },
+      {
+        id: 'dragon_sabotage', name: '破袭战', icon: '✂', tag: '敌后破袭',
+        desc: '本回合所有友方单位油费 -1。',
+        effect: { kind: 'fuel_minus', amount: 1 }
+      },
+      {
+        id: 'dragon_behind', name: '敌后战场', icon: '◆', tag: '游击伏击',
+        desc: '本回合拥有【游击】【隐蔽】或【伏击】的友方单位油费为 0 且攻击力 +1。',
+        effect: { kind: 'fuel_zero', tagsAny: ['guerrilla', 'stealth', 'ambush'], atk: 1 }
+      }
+    ]
+  };
+
   /* ---------------- 陷阱卡（整条战线生效） ---------------- */
   const TRAPS = {
     mine_at: { name: '反坦克地雷', desc: '敌方装甲单位进入己方前线时，立即消灭该单位。', trigger: 'enter', vs: 'armor' },
@@ -184,12 +296,12 @@
     gas: { name: '触发式毒气', desc: '回合结束时，消灭所有占据己方前线的敌方步兵与机动步兵单位。', trigger: 'end', vs: 'inf' }
   };
 
-  /* ---------------- 阵营（国名为主，代号次要；0F 初始步兵不计入 60 张特色牌库） ---------------- */
+  /* ---------------- 阵营（国名为主，代号次要；0F 初始步兵不计入 80 张特色牌库） ---------------- */
   const FACTIONS = {
     eagle: {
       id: 'eagle', name: '德国', code: '黑鹰', country: '黑鹰军团', hqName: '帝国总参谋部',
       color: '#7f8c96', accent: '#c5d3de',
-      desc: '高轻装甲协同战术，中等空军，海军弱。0F 掷弹兵自带机动（2/2 机动）。',
+      desc: '高轻装甲协同战术，中等空军，海军弱。0F 掷弹兵自带机动（2/2 机动），牌库补入海军与防空航空兵以缓解海上短板。',
       style: '装甲协同',
       passive: { name: '装甲协同', desc: '己方装甲单位攻击时，若相邻有另一友方装甲单位，伤害+1；轻型装甲费用-1；初始步兵拥有机动。' },
       mods: {
@@ -211,18 +323,18 @@
         navyaa: '防空巡洋舰', navyshell: '俾斯麦炮击舰'
       },
       roster: [
-        ['atinf', 3], ['aainf', 3], ['engineer', 3], ['elite', 4], ['sniper', 3], ['hmg', 3], ['commando', 2],
-        ['ltank', 6], ['recon_armor', 3], ['aatank', 2], ['mtank', 5], ['flame', 2], ['td', 2], ['htank', 2],
-        ['mob', 3], ['mech', 3], ['armored_eng', 1], ['halftrack', 2],
+        ['atinf', 4], ['aainf', 4], ['engineer', 3], ['elite', 4], ['sniper', 3], ['hmg', 3], ['commando', 2],
+        ['ltank', 6], ['recon_armor', 4], ['aatank', 2], ['mtank', 6], ['flame', 2], ['td', 2], ['htank', 2],
+        ['mob', 3], ['mech', 4], ['armored_eng', 2], ['halftrack', 2],
         ['aagun', 1], ['atgun', 1], ['flak', 1],
-        ['interceptor', 1], ['fighter', 2], ['support', 2], ['hunter_light', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
-        ['navy1', 1], ['navyaa', 1], ['navyshell', 1]
+        ['interceptor', 2], ['fighter', 3], ['support', 3], ['hunter_light', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
+        ['navy1', 1], ['navy4', 1], ['navy8', 1], ['navyaa', 2], ['navyshell', 2]
       ]
     },
     lion: {
       id: 'lion', name: '英国', code: '雄狮', country: '雄狮军团', hqName: '白厅战时指挥部',
       color: '#55637a', accent: '#c9d4e6',
-      desc: '优秀的海军和空军，步兵防守反击型。0F 步兵班高防稳守（1/3）。',
+      desc: '优秀的海军和空军，步兵防守反击型。0F 步兵班高防稳守（1/3），牌库补强装甲与反装甲以支撑陆战。',
       style: '海空压制',
       passive: { name: '皇家海空', desc: '战斗机与截击机部署费用-1（最低1）；所有步兵防御力+1；每回合额外获得2F。' },
       mods: {
@@ -243,18 +355,18 @@
         navyaa: '防空巡洋舰', navyshell: '胡德炮击舰'
       },
       roster: [
-        ['atinf', 3], ['aainf', 3], ['engineer', 3], ['elite', 4], ['sniper', 2], ['hmg', 4], ['commando', 3],
-        ['ltank', 3], ['recon_armor', 2], ['aatank', 2], ['mtank', 4], ['flame', 1], ['td', 2], ['htank', 2],
-        ['mob', 2], ['mech', 3], ['armored_eng', 1], ['halftrack', 1],
+        ['atinf', 4], ['aainf', 4], ['engineer', 4], ['elite', 4], ['sniper', 2], ['hmg', 5], ['commando', 3],
+        ['ltank', 4], ['recon_armor', 3], ['aatank', 2], ['mtank', 5], ['flame', 1], ['td', 3], ['htank', 3],
+        ['mob', 2], ['mech', 4], ['armored_eng', 1], ['halftrack', 2],
         ['aagun', 1], ['atgun', 1], ['how', 1],
-        ['interceptor', 2], ['fighter', 4], ['support', 2], ['hunter_light', 1], ['ace_fighter', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
-        ['navy4', 1], ['navy6', 1], ['navyaa', 1], ['navyshell', 2]
+        ['interceptor', 2], ['fighter', 5], ['support', 2], ['hunter_light', 2], ['ace_fighter', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
+        ['navy4', 1], ['navy6', 1], ['navyaa', 1], ['navyshell', 3]
       ]
     },
     sakura: {
       id: 'sakura', name: '日本', code: '樱花', country: '樱花军团', hqName: '大本营指挥所',
       color: '#a4555c', accent: '#f0b8bd',
-      desc: '优质步兵多为消耗兵种，海空中上，抢占先机。0F 步兵高攻机动（3/1 机动），步兵费用低廉可快速铺场。',
+      desc: '优质步兵多为消耗兵种，海空中上，抢占先机。0F 步兵高攻机动（3/1 机动），牌库补入装甲与反装甲力量。',
       style: '步兵抢攻',
       passive: { name: '先手突袭', desc: '步兵部署费用-1（最低0）；初始步兵拥有机动，可部署当回合即可行动。' },
       mods: {
@@ -276,18 +388,18 @@
         navyaa: '防空驱逐舰', navyshell: '长门炮击舰'
       },
       roster: [
-        ['atinf', 3], ['aainf', 3], ['engineer', 3], ['elite', 4], ['sniper', 3], ['hmg', 3], ['commando', 4],
-        ['ltank', 4], ['recon_armor', 2], ['aatank', 2], ['mtank', 2], ['flame', 1], ['td', 1],
-        ['mob', 4], ['mech', 2], ['halftrack', 1],
-        ['aagun', 1], ['atgun', 1],
-        ['interceptor', 2], ['fighter', 4], ['support', 2], ['hunter_light', 1], ['ace_fighter', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
-        ['navy1', 1], ['navy3', 1], ['navy4', 1], ['navyaa', 1], ['navyshell', 2]
+        ['atinf', 4], ['aainf', 4], ['engineer', 4], ['elite', 4], ['sniper', 3], ['hmg', 3], ['commando', 5],
+        ['ltank', 5], ['recon_armor', 3], ['aatank', 3], ['mtank', 3], ['flame', 1], ['td', 2], ['htank', 1],
+        ['mob', 4], ['mech', 3], ['armored_eng', 1], ['halftrack', 1],
+        ['aagun', 2], ['atgun', 2],
+        ['interceptor', 3], ['fighter', 4], ['support', 2], ['hunter_light', 2], ['ace_fighter', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
+        ['navy1', 1], ['navy3', 1], ['navy4', 1], ['navy8', 1], ['navyaa', 1], ['navyshell', 2]
       ]
     },
     white_eagle: {
       id: 'white_eagle', name: '美国', code: '白鹰', country: '白鹰军团', hqName: '五角大楼司令部',
       color: '#5d7891', accent: '#c5dcf0',
-      desc: '陆海空均衡，需运营发挥实力。0F 步兵连攻防均衡（2/2）配合工业实力每回合额外 +3F。',
+      desc: '陆海空均衡，需运营发挥实力。0F 步兵连攻防均衡（2/2）配合工业实力每回合额外 +3F；牌库补入早期廉价单位与更多航空兵。',
       style: '全面运营',
       passive: { name: '工业实力', desc: '每回合额外获得3F。' },
       mods: {
@@ -306,18 +418,18 @@
         navyaa: '防空驱逐舰', navyshell: '南达科他炮击舰'
       },
       roster: [
-        ['atinf', 3], ['aainf', 3], ['engineer', 3], ['elite', 4], ['sniper', 2], ['hmg', 3], ['commando', 3],
-        ['ltank', 4], ['recon_armor', 2], ['aatank', 2], ['mtank', 5], ['flame', 1], ['td', 2], ['htank', 2],
-        ['mob', 3], ['mech', 3], ['armored_eng', 1], ['halftrack', 2],
-        ['aagun', 1], ['atgun', 1], ['how', 1],
-        ['interceptor', 2], ['fighter', 3], ['support', 2], ['hunter_light', 1], ['ace_fighter', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
-        ['navy4', 1], ['navy6', 1], ['navy8', 1], ['navyaa', 1], ['navyshell', 1]
+        ['atinf', 4], ['aainf', 3], ['engineer', 4], ['elite', 4], ['sniper', 2], ['hmg', 3], ['commando', 3],
+        ['ltank', 5], ['recon_armor', 2], ['aatank', 2], ['mtank', 5], ['flame', 1], ['td', 3], ['htank', 2],
+        ['mob', 4], ['mech', 3], ['armored_eng', 1], ['halftrack', 3],
+        ['aagun', 2], ['atgun', 1], ['how', 1],
+        ['interceptor', 3], ['fighter', 3], ['support', 2], ['hunter_light', 2], ['ace_fighter', 2], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
+        ['navy4', 1], ['navy6', 1], ['navy8', 1], ['navyaa', 2], ['navyshell', 2]
       ]
     },
     bear: {
       id: 'bear', name: '苏联', code: '棕熊', country: '棕熊军团', hqName: '最高统帅部',
       color: '#8f5a4a', accent: '#e8b8a8',
-      desc: '陆军强大，空军中下，海军弱。0F 步兵班自带掩护（1/3 掩护）构筑钢铁人墙。',
+      desc: '陆军强大，空军中下，海军弱。0F 步兵班自带掩护（1/3 掩护）构筑钢铁人墙；牌库大幅补入航空兵与海军支援。',
       style: '钢铁洪流',
       passive: { name: '钢铁洪流', desc: '所有常规装甲单位防御力+1；重型装甲部署费用-2；初始步兵拥有掩护。' },
       mods: {
@@ -337,22 +449,22 @@
         navyaa: '防空驱逐舰', navyshell: '马拉号炮击舰'
       },
       roster: [
-        ['atinf', 3], ['aainf', 3], ['engineer', 3], ['elite', 4], ['sniper', 2], ['hmg', 4], ['commando', 2],
-        ['ltank', 3], ['recon_armor', 2], ['aatank', 2], ['mtank', 6], ['flame', 2], ['td', 3], ['htank', 5],
+        ['atinf', 3], ['aainf', 4], ['engineer', 3], ['elite', 4], ['sniper', 2], ['hmg', 4], ['commando', 2],
+        ['ltank', 3], ['recon_armor', 2], ['aatank', 3], ['mtank', 6], ['flame', 2], ['td', 3], ['htank', 5],
         ['mob', 3], ['mech', 3], ['armored_eng', 1], ['halftrack', 1],
         ['atgun', 1], ['rocket', 1], ['how', 1],
-        ['interceptor', 1], ['fighter', 2], ['support', 2], ['hunter_light', 1], ['hunter', 1], ['hunter_heavy', 1],
-        ['navy3', 1], ['navyaa', 1], ['navyshell', 1]
+        ['interceptor', 2], ['fighter', 4], ['support', 4], ['hunter_light', 2], ['ace_fighter', 1], ['bomber', 1], ['hunter', 1], ['hunter_heavy', 1],
+        ['navy1', 1], ['navy2', 1], ['navy3', 1], ['navyaa', 2], ['navyshell', 2]
       ]
     },
     dragon: {
       id: 'dragon', name: '中国', code: '苍龙', country: '苍龙军团', hqName: '战区总司令部',
       color: '#6b8f5a', accent: '#cbe6bc',
-      desc: '陆海空弱，但拥有游击韧性与对日特攻。0F 游击步兵（1/2 游击）擅长消耗缠斗。',
+      desc: '陆海空弱，但拥有游击韧性与对日特攻。0F 游击步兵（2/1 游击）擅长消耗缠斗；牌库补入航空兵、海军与反装甲火力。',
       style: '游击消耗',
       passive: { name: '游击战', desc: '普通步兵与普通机动步兵获得「游击」；步兵部署费用-1（最低0）；对日本阵营造成的伤害+1。' },
       mods: {
-        rifle: { tags: ['guerrilla'], cost: 0 }, // 0F 1-2-1 游击
+        rifle: { atk: 1, def: -1, tags: ['guerrilla'], cost: 0 }, // 0F 2-1-1 游击
         mob: { tags: ['guerrilla'], cost: -1 },
         atinf: { cost: -1 }, aainf: { cost: -1 }, engineer: { cost: -1 }, elite: { cost: -1, addTags: ['guerrilla', 'at'] },
         mech: { addTags: ['guerrilla'] }
@@ -369,12 +481,12 @@
         navyaa: '防空炮舰', navyshell: '中山炮击舰'
       },
       roster: [
-        ['atinf', 3], ['aainf', 3], ['engineer', 3], ['elite', 5], ['sniper', 4], ['hmg', 4], ['commando', 4],
-        ['ltank', 3], ['recon_armor', 2], ['aatank', 2], ['mtank', 3], ['td', 2],
+        ['atinf', 4], ['aainf', 4], ['engineer', 3], ['elite', 5], ['sniper', 4], ['hmg', 4], ['commando', 4],
+        ['ltank', 3], ['recon_armor', 2], ['aatank', 3], ['mtank', 4], ['td', 3],
         ['mob', 5], ['mech', 3], ['armored_eng', 1], ['halftrack', 1],
-        ['aagun', 1], ['atgun', 1], ['rocket', 1],
-        ['interceptor', 2], ['fighter', 3], ['support', 2], ['hunter_light', 1], ['bomber', 1], ['hunter', 1],
-        ['navy2', 1], ['navy8', 1], ['navyaa', 1], ['navyshell', 1]
+        ['aagun', 1], ['atgun', 2], ['rocket', 2],
+        ['interceptor', 3], ['fighter', 4], ['support', 3], ['hunter_light', 2], ['bomber', 2], ['hunter', 1],
+        ['navy1', 1], ['navy2', 1], ['navy4', 1], ['navy8', 1], ['navyaa', 2], ['navyshell', 1]
       ]
     }
   };
@@ -458,8 +570,8 @@
     return list.map(typeId => buildCard(factionId, typeId));
   }
 
-  /** 生成阵营 60 张牌堆（返回定义数组，实例化交给引擎） */
-  const DECK_SIZE = 60;
+  /** 生成阵营 80 张牌堆（返回定义数组，实例化交给引擎） */
+  const DECK_SIZE = 80;
   function buildDeck(factionId) {
     const f = FACTIONS[factionId];
     const entries = f.roster.map(e => ({ type: e[0], count: e[1], exact: 0 }));
@@ -499,6 +611,7 @@
     UNIT_TYPES: UNIT_TYPES,
     RESEARCH: RESEARCH,
     NAVY_EFFECTS: NAVY_EFFECTS,
+    TACTICS: TACTICS,
     TRAPS: TRAPS,
     FACTIONS: FACTIONS,
     FACTION_ORDER: FACTION_ORDER,

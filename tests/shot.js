@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const ROOT = path.resolve(__dirname, '..');
-const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html?auto=eagle&sim=6';
+const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html?auto=eagle&sim=6&first=player';
 const PORT = 9455;
 
 (async () => {

@@ -13,10 +13,12 @@ function applyAction(g, side, act) {
   switch (act.type) {
     case 'deploy': return g.deploy(side, act.cardUid, act.target);
     case 'move': return g.move(side, act.unitUid, act.target);
+    case 'swap': return g.swap(side, act.unitUid, act.targetUid);
     case 'attack': return g.attack(side, act.unitUid, act.target);
     case 'ability': return g.useAbility(side, act.unitUid);
     case 'choose': return g.choose(side, act.optionId, act.targetUid);
     case 'research': return g.research(side, act.typeId);
+    case 'tactic': return g.activateTactic(side);
     default: throw new Error('未知动作 ' + act.type);
   }
 }
@@ -25,6 +27,7 @@ function sig(a) {
   if (!a) return 'null';
   if (a.type === 'deploy') return 'd:' + a.cardUid + ':' + a.target.row + a.target.idx;
   if (a.type === 'move') return 'm:' + a.unitUid + ':' + a.target.row + a.target.idx;
+  if (a.type === 'swap') return 'w:' + a.unitUid + ':' + a.targetUid;
   if (a.type === 'attack') return 'a:' + a.unitUid + ':' + JSON.stringify(a.target);
   if (a.type === 'ability') return 'u:' + a.unitUid;
   if (a.type === 'choose') return 'c:' + a.optionId + ':' + (a.targetUid || '');

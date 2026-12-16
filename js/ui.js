@@ -327,12 +327,15 @@
     }
   };
 
-  /* ---------------- 六国真实历史进行曲 BGM（60秒精选循环片段 + 音量调节） ---------------- */
+  /* ---------------- 六国真实历史进行曲 BGM（菜单默认美国 / 战斗中切换为玩家阵营） ---------------- */
   const BGM = {
     enabled: true,
     volume: 0.5,
     audio: null,
     faction: null,
+    mode: 'menu',
+    menuFaction: 'white_eagle',
+    blocked: false,
     fadeTimer: null,
     files: {
       eagle: 'assets/bgm/eagle.mp3',
@@ -342,9 +345,10 @@
       bear: 'assets/bgm/bear.mp3',
       dragon: 'assets/bgm/dragon.mp3'
     },
-    start(factionId) {
+    start(factionId, mode) {
       this.stop();
       this.faction = factionId || 'eagle';
+      this.mode = mode || this.mode || 'menu';
       if (!this.enabled) return;
       const src = this.files[this.faction] || this.files.eagle;
       try {
@@ -352,9 +356,10 @@
         a.loop = true;
         a.volume = 0;
         this.audio = a;
+        this.blocked = false;
         const target = Math.max(0, Math.min(1, this.volume * 0.85));
         const p = a.play();
-        if (p && typeof p.catch === 'function') p.catch(() => { });
+        if (p && typeof p.catch === 'function') p.catch(() => { this.blocked = true; });
         // 平滑淡入
         let step = 0;
         this.fadeTimer = setInterval(() => {
@@ -365,9 +370,31 @@
         }, 60);
       } catch (e) { }
     },
+    startMenu() {
+      this.start(this.menuFaction, 'menu');
+    },
+    startBattle(factionId) {
+      this.start(factionId, 'battle');
+    },
+    setMenuFaction(factionId) {
+      if (!this.files[factionId]) return;
+      this.menuFaction = factionId;
+      if (this.mode === 'menu') this.startMenu();
+    },
+    resume() {
+      if (!this.enabled || !this.audio) return;
+      if (this.audio.paused) {
+        const p = this.audio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => { });
+      }
+    },
     setVolume(v) {
       this.volume = Math.max(0, Math.min(1, v));
       if (this.audio) this.audio.volume = this.volume * 0.85;
+      ['bgmVol', 'menuBgmVol'].forEach(id => {
+        const el = $(id);
+        if (el) el.value = Math.round(this.volume * 100);
+      });
     },
     stop() {
       if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
@@ -380,7 +407,12 @@
       this.enabled = !this.enabled;
       const btn = $('btnBgm');
       if (btn) btn.classList.toggle('off', !this.enabled);
-      if (this.enabled && this.faction) this.start(this.faction);
+      const menuBtn = $('btnMenuBgm');
+      if (menuBtn) menuBtn.classList.toggle('off', !this.enabled);
+      if (this.enabled) {
+        if (this.mode === 'menu') this.startMenu();
+        else if (this.faction) this.startBattle(this.faction);
+      }
       else this.stop();
     }
   };
@@ -412,17 +444,23 @@
     speedIdx: 0,
     spaceHeld: false,
     logOpen: true,
+    touchMode: false,
+    discardMode: false,
+    pendingAttack: null,
+    autoMode: false,
+    forceFirstSide: null,
     hintTimer: 0,
     targets: { deploy: new Set(), moves: new Set(), attacks: new Set(), swaps: new Map(), hq: false },
     pendingTargets: new Set(),
     engineerSubOpt: null,
-    tutStats: { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0 },
+    tutStats: { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0, preview: 0, undo: 0, tactic: 0, discard: 0 },
     tutCleared: false,
     activeCampaign: null,
     rects: {},
     lastRender: 0
   };
   window.UI = UI;
+  UI.BGM = BGM;
   UI.render = render;
   UI.setSel = setSel;
 
@@ -431,6 +469,11 @@
     { label: '1.2s', delay: 1200 },
     { label: '0.4s', delay: 400 }
   ];
+
+  function detectTouchMode() {
+    UI.touchMode = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      (navigator.maxTouchPoints || 0) > 0;
+  }
 
   function sleep(ms) {
     return new Promise(resolve => {
@@ -453,10 +496,14 @@
 
   function loadPrefs() {
     const p = PREFS.load();
+    BGM.menuFaction = (p.menuBgmFaction && BGM.files[p.menuBgmFaction]) ? p.menuBgmFaction : 'white_eagle';
+    const menuSel = $('menuBgmSelect');
+    if (menuSel) menuSel.value = BGM.menuFaction;
     if (p.bgmEnabled === false) { BGM.enabled = false; const b = $('btnBgm'); if (b) b.classList.add('off'); }
+    const menuBgmBtn = $('btnMenuBgm');
+    if (menuBgmBtn && !BGM.enabled) menuBgmBtn.classList.add('off');
     if (typeof p.bgmVol === 'number') {
       BGM.setVolume(p.bgmVol);
-      const el = $('bgmVol'); if (el) el.value = Math.round(p.bgmVol * 100);
     }
     if (p.sfxEnabled === false) {
       SFX.enabled = false;
@@ -472,6 +519,7 @@
     }
     if (typeof p.speedIdx === 'number' && SPEED_PRESETS[p.speedIdx]) UI.speedIdx = p.speedIdx;
     applySpeedLabel();
+    BGM.startMenu();
   }
 
   /* ============================================================
@@ -510,6 +558,15 @@
               </div>
             </div>`;
           }).join('')}
+        </div>
+      </div>
+      <div>
+        <div class="dos-sec">开局战术卡 · 三选一（每局发动 1 次）</div>
+        <div class="dos-rd-list">
+          ${(D.TACTICS[id] || []).map(t => `<div class="dos-rd-item">
+            <div class="dos-rd-p">${t.icon}</div>
+            <div class="dos-rd-info"><b>${t.name}</b><span>${t.desc}</span></div>
+          </div>`).join('')}
         </div>
       </div>`;
   }
@@ -550,6 +607,7 @@
     const rifle = D.buildCard(fid, 'rifle');
     const strike = D.buildCard(fid, 'navystrike');
     const research = D.getResearchProjects(fid);
+    const tactics = D.TACTICS[fid] || [];
     const tabs = D.FACTION_ORDER.map(id => {
       const ff = D.FACTIONS[id];
       return `<button data-deck-faction="${id}" class="${id === fid ? 'active' : ''}" style="--fc:${ff.accent}">${ff.name}<span>${ff.code}</span></button>`;
@@ -562,20 +620,26 @@
           <span>${f.passive.name}：${f.passive.desc}</span>
         </div>
         <div class="deck-summary-stats">
-          <span>特色牌库 <b>60</b> 张</span>
+          <span>特色牌库 <b>${D.DECK_SIZE}</b> 张</span>
           <span>0F 填线 <b>上限6</b></span>
           <span>研发王牌 <b>3</b> 张</span>
         </div>
       </div>
-      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数）。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】。0F 填线步兵每回合补充，不计入 60 张特色牌库。</p>
+      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数），各阵营已按短板定向补牌并固定为 ${D.DECK_SIZE} 张。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】。0F 填线步兵每回合补充，不计入 ${D.DECK_SIZE} 张特色牌库。</p>
       <h3 class="deck-sec-title">开局 0F 填线步兵</h3>
       <div class="deck-grid">${deckCardTile(rifle, '补给')}</div>
-      <h3 class="deck-sec-title">开局通用指令</h3>
-      <div class="deck-grid">${deckCardTile(strike, '×1')}</div>
-      <h3 class="deck-sec-title">特色牌库 · 60 张</h3>
+      <h3 class="deck-sec-title">海军歼灭指令 · 每 2 个己方回合配发</h3>
+      <div class="deck-grid">${deckCardTile(strike, '周期')}</div>
+      <h3 class="deck-sec-title">特色牌库 · ${D.DECK_SIZE} 张</h3>
       <div class="deck-grid">${deckGroups.map(g => deckCardTile(g.card, '×' + g.count)).join('')}</div>
       <h3 class="deck-sec-title">阵营研发王牌 · 3 张</h3>
       <div class="deck-grid">${research.map(c => deckCardTile(c, '×1')).join('')}</div>
+      <h3 class="deck-sec-title">开局战术卡 · 三选一（不占手牌 / 每局 1 次）</h3>
+      <div class="tactic-deck-list">${tactics.map(t => `
+        <div class="tactic-deck-item">
+          <span class="tdi-icon">${t.icon}</span>
+          <div><b>${t.name}</b><span>${t.desc}</span></div>
+        </div>`).join('')}</div>
     </div>`;
   }
 
@@ -820,8 +884,11 @@
       enemyFaction: enemyFaction,
       seed: randomSeed(),
       playerName: '你',
-      enemyName: D.FACTIONS[enemyFaction].name
+      enemyName: D.FACTIONS[enemyFaction].name,
+      firstSide: campaign ? 'player' : (UI.forceFirstSide || undefined),
+      deferPlayerTactic: !UI.autoMode
     });
+    if (UI.autoMode && !UI.game.S('player').tactic) UI.game.autoAssignTactic('player', true);
     if (campaign && typeof campaign.setup === 'function') {
       campaign.setup(UI.game);
       UI.game.campaignTargets = UI.game.unitsOf('enemy').map(u => u.uid);
@@ -830,6 +897,8 @@
     }
     UI.sel = null;
     UI.aiBusy = false;
+    UI.discardMode = false;
+    UI.pendingAttack = null;
     lastActiveId = null;
     $('menu').classList.add('hidden');
     $('game').classList.remove('hidden');
@@ -845,15 +914,121 @@
     $('passiveBox').style.setProperty('--fc', D.FACTIONS[UI.faction].color);
     $('logList').innerHTML = '';
     UI.tutorialMode = false;
+    UI.discardMode = false;
+    UI.pendingAttack = null;
     const tb = $('tutorialBar');
     if (tb) tb.classList.add('hidden');
     const sb = $('sidebar');
     if (sb) sb.classList.remove('mobile-open');
     const sbBtn = $('btnSidebar');
     if (sbBtn) sbBtn.textContent = '档案';
-    BGM.start(UI.faction);
+    BGM.startBattle(UI.faction);
     render();
     resize();
+    if (!UI.autoMode) openTacticSelect();
+  }
+
+  /* ============================================================
+   *  战术卡：开局三选一 / 左侧独立面板 / 发动确认
+   * ============================================================ */
+  function tacticListForPlayer() {
+    const g = UI.game;
+    if (!g) return [];
+    return D.TACTICS[g.S('player').faction] || [];
+  }
+
+  function openTacticSelect() {
+    const g = UI.game;
+    if (!g) return;
+    const S = g.S('player');
+    const list = tacticListForPlayer();
+    if (!list.length) return;
+    const first = g.state.startingSide;
+    const comp = first === 'player'
+      ? '随机先后手：<b>你获得先手</b>。'
+      : '随机先后手：<b>敌方先手</b>。你的首个回合获得 <b>+2F</b> 并额外抽 <b>1 张特色牌</b>。';
+    const body = `<div class="tactic-select-note">${comp}<br>选择一张战术卡，它将<b>跟随整局</b>；不占手牌、无需费用，每局可发动 <b>1 次</b>，效果持续当前回合。</div>
+      <div class="tactic-choice-grid">${list.map(t => `
+        <button class="tactic-choice" data-tactic="${t.id}">
+          <span class="tc-icon">${t.icon}</span>
+          <span class="tc-tag">${t.tag}</span>
+          <b>${t.name}</b>
+          <span class="tc-desc">${t.desc}</span>
+          <span class="tc-hint">选择后显示在战场左侧</span>
+        </button>`).join('')}</div>`;
+    openModal({
+      title: '战 术 卡 · 三 选 一',
+      body,
+      foot: '',
+      wide: true,
+      closable: false,
+      onBodyClick: (e, close) => {
+        const btn = e.target.closest('[data-tactic]');
+        if (!btn) return;
+        const id = btn.dataset.tactic;
+        try { g.setTactic('player', id); } catch (err) { toast(err.message, true); return; }
+        close();
+        render();
+        toast('已选择战术卡：' + g.S('player').tactic.name);
+        if (g.state.active === 'enemy' && !g.state.over) runAI();
+      }
+    });
+  }
+
+  function renderTacticPanel() {
+    const panel = $('tacticPanel');
+    const g = UI.game;
+    if (!panel || !g) return;
+    const S = g.S('player');
+    const t = S.tactic;
+    if (!t) {
+      panel.className = 'tactic-panel is-empty';
+      panel.innerHTML = `<div class="tp-kicker">战术卡 · TACTIC</div>
+        <div class="tp-icon">★</div><div class="tp-name">待选择</div>
+        <div class="tp-desc">开局从三张阵营战术卡中选择一张。</div>
+        <div class="tp-state">未选择</div>`;
+      return;
+    }
+    const active = g.tacticActive('player');
+    const used = S.tacticUsed;
+    panel.className = 'tactic-panel' + (active ? ' is-active' : '') + (used && !active ? ' is-used' : '');
+    panel.innerHTML = `<div class="tp-kicker">战术卡 · TACTIC</div>
+      <div class="tp-icon">${t.icon}</div>
+      <div class="tp-name">${t.name}</div>
+      <div class="tp-desc">${t.desc}</div>
+      <div class="tp-state">${active ? '本回合生效' : used ? '本局已发动' : '未发动 · 点击查看'}</div>`;
+    panel.title = t.name + '：' + t.desc + '（每局一次）';
+  }
+
+  function openTacticConfirm() {
+    const g = UI.game;
+    if (!g || g.state.over) return;
+    const S = g.S('player');
+    const t = S.tactic;
+    if (!t) { showHint('请先在开局弹窗中选择战术卡'); return; }
+    if (g.tacticActive('player')) { showHint('「' + t.name + '」本回合已经生效'); return; }
+    if (S.tacticUsed) { showHint('「' + t.name + '」本局已经发动过'); return; }
+    if (g.state.active !== 'player') { showHint('只能在己方回合发动战术卡'); return; }
+    if (g.state.pending) { showPending(); return; }
+    openModal({
+      title: '发 动 战 术 · ' + t.name,
+      body: `<div class="tactic-confirm">
+        <div class="tactic-confirm-icon">${t.icon}</div>
+        <div class="tactic-confirm-tag">${t.tag}</div>
+        <div class="tactic-confirm-desc">${t.desc}</div>
+        <div class="tactic-confirm-note">每局仅可发动一次，效果持续到本回合结束；不会消耗手牌或 F 经费。</div>
+      </div>`,
+      foot: '<button class="btn" data-close="1">取消</button><button class="btn primary" data-tactic-go="1">确认发动</button>',
+      wide: false,
+      closable: true,
+      onFootClick: (e, close) => {
+        if (e.target.closest('[data-close]')) { close(); return; }
+        if (e.target.closest('[data-tactic-go]')) {
+          close();
+          actPlayer(() => g.activateTactic('player'), { keepSel: true, undoLabel: '发动战术' });
+        }
+      }
+    });
   }
 
   /* ============================================================
@@ -896,9 +1071,10 @@
     // 部署后的战场单位：左上角行动花费、右上角阵营图标、左下角ATK、右下角DEF
     if (!isHand) {
       const atkDisp = u.atkZeroBy ? 0 : u.atk;
+      const fuelDisp = u.side && UI.game ? UI.game.fuelCost(u.side, u) : (u.fuel || 0);
       return `<div class="${cls.join(' ')}" data-faction="${fac}"${uidAttr}${sideAttr} draggable="${u.side === 'player'}">
         <div class="c-cat-strip"></div>
-        <div class="c-fuel-corner" title="行动花费（油费）">${u.fuel || 0}</div>
+        <div class="c-fuel-corner" title="行动花费（油费）">${fuelDisp}</div>
         <div class="c-fac-corner" title="${facDef.name || ''}">${factionEmblem(fac)}</div>
         ${u.reloading ? '<div class="reload-badge" title="装弹中：本回合无法攻击，总部线不拦截">装</div>' : ''}
         ${(() => {
@@ -941,7 +1117,12 @@
     if (UI.targets.deploy.has(key)) cls.push('deployable');
     if (UI.targets.moves.has(key)) cls.push('moveable');
     if (UI.targets.attacks.has(key)) cls.push('attackable');
-    if (UI.targets.swaps && UI.targets.swaps.has(key)) cls.push('swappable');
+    if (UI.targets.swaps && UI.targets.swaps.has(key)) {
+      cls.push('swappable');
+      const u = UI.sel && UI.sel.kind === 'unit' && UI.game ? UI.game.findUnit('player', UI.sel.uid) : null;
+      if (u && u.pos && u.pos.row !== row) cls.push('swap-v');
+      else cls.push('swap-h');
+    }
     return `<div class="${cls.join(' ')}" data-owner="${owner}" data-row="${row}" data-idx="${idx}">${content || ''}</div>`;
   }
 
@@ -1068,7 +1249,8 @@
         ? z.cards.map(card => {
             const ok = canAct && g.canDeploy('player', card, null);
             const sel = UI.sel && UI.sel.kind === 'hand' && UI.sel.uid === card.uid;
-            let extra = (ok ? '' : ' cant-play') + (sel ? ' selected' : '');
+            let extra = (ok ? '' : ' cant-play') + (sel ? ' selected' : '') +
+              (UI.discardMode && card.typeId !== 'rifle' ? ' discardable' : '');
             return cardHTML(card, { hand: true, extra: extra, handUid: card.uid });
           }).join('')
         : '<span class="hz-empty">空</span>';
@@ -1094,8 +1276,13 @@
     let pipHTML = '';
     for (let i = 0; i < Math.min(pips, 20); i++) pipHTML += `<i class="${i < P.f ? 'on' : ''}"></i>`;
     $('fPips').innerHTML = pipHTML;
-    $('handCount').textContent = P.hand.length;
-    $('deckCount').textContent = ' / ' + P.deck.length;
+    $('handCount').textContent = g.nonRifleHandCount('player');
+    const handLimit = $('handLimit');
+    if (handLimit) handLimit.textContent = ' / ' + Engine.HAND_MAX;
+    $('deckCount').textContent = ' · ' + P.deck.length;
+    const handBox = $('handCount').closest('.mini-stat');
+    if (handBox) handBox.title = '特色+研发手牌 ' + g.nonRifleHandCount('player') + '/' + Engine.HAND_MAX +
+      '；0F 填线步兵 ' + g.rifleHandCount('player') + '/' + Engine.RIFLE_HAND_MAX + '（另计）';
 
     // 研发点（P）与可研发提示
     $('pValue').textContent = P.p;
@@ -1137,6 +1324,23 @@
     }
 
     $('btnEndTurn').disabled = !g.canEndTurn('player') || UI.aiBusy;
+
+    const undoBtn = $('btnUndo');
+    if (undoBtn) {
+      undoBtn.disabled = !g.canUndo() || UI.aiBusy;
+      undoBtn.title = g.canUndo() ? '撤销最近一次玩家行动：' + g.undoLabel() + '（Ctrl+Z）' : '当前没有可撤销的行动';
+    }
+    const discardBtn = $('btnDiscard');
+    const canDiscard = g.state.active === 'player' && !UI.aiBusy && !g.state.pending &&
+      !g.state.over && g.nonRifleHandCount('player') >= Engine.HAND_MAX;
+    if (discardBtn) {
+      discardBtn.disabled = !canDiscard;
+      discardBtn.classList.toggle('armed', UI.discardMode);
+      discardBtn.title = canDiscard
+        ? '手动弃牌模式：点击一张特色/研发手牌弃置，获得 2F'
+        : '仅在手牌已满（' + Engine.HAND_MAX + '）时可手动弃牌';
+    }
+    if (!canDiscard) UI.discardMode = false;
   }
 
   function renderInspector(overrideUnit, label) {
@@ -1169,6 +1373,7 @@
     const cat = D.CATS[u.cat] || { name: '', color: '#cfa556' };
     const posStr = u.pos ? (ROW_CN[u.pos.row] + ' · COL ' + (COL_LETTERS[u.pos.idx] || (u.pos.idx + 1))) : '手牌';
     const abilities = isSelectedPlayerUnit ? g.abilitiesOf(u) : [];
+    const fuelNow = u.side ? g.fuelCost(u.side, u) : (u.fuel || 0);
     const statusParts = [];
     if (u.isResearch) statusParts.push('阵营研发专属');
     if (u.heavyArmor > 0) statusParts.push('重甲 ' + u.heavyArmor + '（减免等量反坦/防空伤害）');
@@ -1192,7 +1397,7 @@
         <div class="insp-stat"><span>费用</span><b>${u.cost != null ? u.cost + 'F' : '-'}</b></div>
         <div class="insp-stat"><span>攻击</span><b>${u.atkZeroBy ? 0 : u.atk}</b></div>
         <div class="insp-stat"><span>防御</span><b>${u.def}/${u.maxDef}</b></div>
-        <div class="insp-stat"><span>油费</span><b>${u.fuel || 0}</b></div>
+        <div class="insp-stat"><span>油费</span><b>${fuelNow}${fuelNow !== (u.fuel || 0) ? '（战术）' : ''}</b></div>
       </div>
       ${statusParts.length ? `<div class="insp-kw-item" style="border-left-color:#e85d54"><b>状态</b>${statusParts.join(' · ')}</div>` : ''}
       ${u.desc ? `<div class="insp-kw-item"><b>效果</b>${u.desc}</div>` : ''}
@@ -1230,6 +1435,7 @@
     if (!UI.game) return;
     renderBoards();
     renderHand();
+    renderTacticPanel();
     updateHUD();
     renderInspector();
     updateLog();
@@ -1292,7 +1498,7 @@
     } else if (UI.sel.kind === 'unit') {
       const u = g.findUnit('player', UI.sel.uid);
       if (!u) return;
-      if (g.state.active === 'player' && g.S('player').f >= (u.fuel || 0)) {
+      if (g.state.active === 'player' && g.S('player').f >= g.fuelCost('player', u)) {
         g.legalMoves('player', u).forEach(m => UI.targets.moves.add(m.owner + '|' + m.row + '|' + m.idx));
         g.legalSwaps('player', u).forEach(s => UI.targets.swaps.set(s.owner + '|' + s.row + '|' + s.idx, s.uid));
         const t = g.legalTargets('player', u);
@@ -1319,6 +1525,7 @@
       if (u && (!u.ready || u.acted)) showHint('该单位本回合已行动完毕');
       else if (u && u.suppressed) showHint('该单位被压制，无法行动');
       else if (u && u.sluggish) showHint('该单位处于【迟滞】状态，本回合无法移动，但仍可攻击');
+      else if (u && UI.targets.swaps && UI.targets.swaps.size) showHint('可点击 ⇄ / ⇅ 相邻友军换位；换位算作移动，之后仅可攻击');
     } else if (sel && sel.kind === 'hand') {
       showHint('点击绿色高亮格子部署，或拖拽手牌放到高亮格子');
     }
@@ -1364,8 +1571,9 @@
     if (g.state.over || UI.aiBusy) return false;
     if (g.state.pending) { showPending(); return false; }
     if (g.state.active !== 'player') { toast('现在是敌方回合', true); return false; }
+    if (!opts.noUndo) g.pushUndo(opts.undoLabel || '行动');
     const ok = applyAction('player', fn);
-    if (!ok) { render(); return false; }
+    if (!ok) { g.clearUndo(); render(); return false; }
     const evs = g.state.events.slice();
     noteTutorialEvents(evs);
     const rects = captureRects(evs);
@@ -1403,28 +1611,51 @@
 
   function doDeploy(cardUid, target) {
     const g = UI.game;
-    actPlayer(() => g.deploy('player', cardUid, target));
+    actPlayer(() => g.deploy('player', cardUid, target), { undoLabel: '部署' });
   }
 
   function doMove(unitUid, target) {
     const g = UI.game;
-    const keep = { keepSel: true };
+    const keep = { keepSel: true, undoLabel: '移动' };
     actPlayer(() => g.move('player', unitUid, target), keep);
   }
 
   function doSwap(unitUid, targetUid) {
     const g = UI.game;
-    actPlayer(() => g.swap('player', unitUid, targetUid), { keepSel: true });
+    actPlayer(() => g.swap('player', unitUid, targetUid), { keepSel: true, undoLabel: '换位' });
   }
 
   function doAttack(unitUid, target) {
     const g = UI.game;
-    actPlayer(() => g.attack('player', unitUid, target));
+    actPlayer(() => g.attack('player', unitUid, target), { undoLabel: '攻击' });
   }
 
   function doAbility(unitUid, abilityId) {
     const g = UI.game;
-    actPlayer(() => g.useAbility('player', unitUid, abilityId));
+    actPlayer(() => g.useAbility('player', unitUid, abilityId), { undoLabel: '技能' });
+  }
+
+  function doDiscard(cardUid) {
+    const g = UI.game;
+    UI.discardMode = false;
+    actPlayer(() => g.discardCard('player', cardUid), { undoLabel: '弃牌' });
+    render();
+  }
+
+  function doUndo() {
+    const g = UI.game;
+    if (!g || !g.canUndo() || UI.aiBusy) return;
+    const label = g.undoLabel();
+    closeModal();
+    UI.discardMode = false;
+    UI.pendingAttack = null;
+    UI.sel = null;
+    try { g.undoLast(); } catch (e) { toast(e.message, true); return; }
+    noteTutorialEvents(g.state.events.slice());
+    computeTargets();
+    render();
+    toast('已撤销：' + label);
+    showCenterFx('【撤销】' + label, 'fx-good');
   }
 
   /* ============================================================
@@ -1465,7 +1696,7 @@
     // 点击敌方总部
     if (hqEl && hqEl.dataset.owner === 'enemy') {
       if (UI.sel && UI.sel.kind === 'unit' && UI.targets.hq) {
-        doAttack(UI.sel.uid, { kind: 'hq' });
+        requestAttack(UI.sel.uid, { kind: 'hq' });
         return;
       }
       if (UI.sel && UI.sel.kind === 'unit') {
@@ -1497,7 +1728,7 @@
           const a = g.findUnit('player', UI.sel.uid);
           if (d && a) {
             const legal = g.legalTargets('player', a);
-            if (legal.units.some(x => x.uid === d.uid)) { doAttack(UI.sel.uid, { kind: 'unit', uid: d.uid }); return; }
+            if (legal.units.some(x => x.uid === d.uid)) { requestAttack(UI.sel.uid, { kind: 'unit', uid: d.uid }); return; }
           }
           setSel(null);
           showHint('该单位当前无法攻击此目标');
@@ -1609,6 +1840,17 @@
     const uid = +cardEl.dataset.handUid;
     const card = g.S('player').hand.find(c => c.uid === uid);
     if (!card) return;
+    if (UI.discardMode) {
+      if (card.typeId === 'rifle') { toast('填线步兵不计入手牌上限，不能手动弃置', true); return; }
+      if (g.nonRifleHandCount('player') < Engine.HAND_MAX) {
+        UI.discardMode = false;
+        render();
+        toast('手牌已不满 ' + Engine.HAND_MAX + ' 张，无法继续弃牌', true);
+        return;
+      }
+      doDiscard(uid);
+      return;
+    }
     if (UI.sel && UI.sel.kind === 'hand' && UI.sel.uid === uid) { setSel(null); return; }
     if (card.cost > g.S('player').f) { toast('F 经费不足（需要 ' + card.cost + 'F）', true); return; }
     if (!g.deployRows('player', card).length) { toast('没有可用的部署位置', true); return; }
@@ -1707,12 +1949,7 @@
     if (box) box.classList.add('hidden');
   }
 
-  function showCombatPreview(a, target, anchorEl) {
-    const g = UI.game;
-    const box = $('combatPreview');
-    if (!g || !box || !a || !target) return;
-    const pv = g.previewAttack('player', a, target);
-    if (!pv) { hideCombatPreview(); return; }
+  function previewPillsHTML(pv) {
     const pills = [];
     if (pv.randomDodge) pills.push('<span class="cp-pill warn">⚠ 游击闪避：伤害及击毁结果为命中时预估</span>');
     if (pv.prevented) pills.push('<span class="cp-pill warn">⚠ 行动前被击毁，攻击无法执行</span>');
@@ -1728,7 +1965,17 @@
     if (pv.counterDmg) pills.push('<span class="cp-pill warn">反击 -' + pv.counterDmg + '</span>');
     if (pv.stealthSafe) pills.push('<span class="cp-pill safe">隐蔽狙击（不受反击）</span>');
     if (pv.willDie) pills.push('<span class="cp-pill warn">⚠ 我方可能阵亡</span>');
-    box.innerHTML = `<div class="cp-head"><span>战前预判</span><span>${a.name}</span></div><div class="cp-row">${pills.join('')}</div>`;
+    return pills.join('');
+  }
+
+  function showCombatPreview(a, target, anchorEl) {
+    const g = UI.game;
+    const box = $('combatPreview');
+    if (!g || !box || !a || !target) return;
+    const pv = g.previewAttack('player', a, target);
+    if (!pv) { hideCombatPreview(); return; }
+    const pills = previewPillsHTML(pv);
+    box.innerHTML = `<div class="cp-head"><span>战前预判</span><span>${a.name}</span></div><div class="cp-row">${pills}</div>`;
     box.classList.remove('hidden');
     const r = anchorEl ? anchorEl.getBoundingClientRect() : { left: 200, top: 200, width: 80, height: 40 };
     let left = r.left + r.width / 2 - 120;
@@ -1737,6 +1984,61 @@
     left = Math.max(8, Math.min(left, window.innerWidth - 288));
     box.style.left = left + 'px';
     box.style.top = top + 'px';
+  }
+
+  /** 手机端攻击前预判：先展示伤害/反击/风险，确认后才执行攻击 */
+  function openAttackConfirm(a, target) {
+    const g = UI.game;
+    if (!a || !target) return;
+    const pv = g.previewAttack('player', a, target);
+    if (!pv) { showHint('无法预判该目标'); return; }
+    UI.pendingAttack = { unitUid: a.uid, target: { kind: target.kind, uid: target.uid } };
+    if (UI.tutorialMode) UI.tutStats.preview++;
+    const targetName = target.kind === 'hq' ? '敌方总部' : (g.findUnit('enemy', target.uid) || {}).name || '目标';
+    const targetStats = target.kind === 'hq'
+      ? `耐久 ${Math.max(0, g.S('enemy').hp)}/${g.S('enemy').maxHp}`
+      : (() => {
+        const d = g.findUnit('enemy', target.uid);
+        if (!d) return '';
+        return `攻 ${d.atk} · 防 ${d.def}/${d.maxDef} · ${ROW_CN[d.pos.row]}`;
+      })();
+    const pills = previewPillsHTML(pv);
+    openModal({
+      title: '攻 击 预 判',
+      body: `<div class="attack-confirm">
+        <div class="ac-side ac-attacker"><span>我方</span><b>${a.name}</b><em>攻 ${g.attackPower(a, null)} · 油费 ${g.fuelCost('player', a)}</em></div>
+        <div class="ac-arrow">➜</div>
+        <div class="ac-side ac-target"><span>目标</span><b>${targetName}</b><em>${targetStats}</em></div>
+      </div>
+      <div class="cp-row attack-confirm-pills">${pills}</div>
+      <div class="attack-confirm-note">以上为按当前结算顺序的预估；游击闪避与 50% 同归于尽仍存在随机结果。</div>`,
+      foot: '<button class="btn" data-close="1">取消</button><button class="btn primary" data-confirm-attack="1">确认攻击</button>',
+      wide: false,
+      closable: true,
+      onFootClick: (e, close) => {
+        if (e.target.closest('[data-close]')) { close(); UI.pendingAttack = null; return; }
+        if (e.target.closest('[data-confirm-attack]')) {
+          const pa = UI.pendingAttack;
+          close();
+          UI.pendingAttack = null;
+          if (!pa) return;
+          if (pa.target.kind === 'hq') doAttack(pa.unitUid, { kind: 'hq' });
+          else doAttack(pa.unitUid, { kind: 'unit', uid: pa.target.uid });
+        }
+      }
+    });
+    checkTutorialProgress();
+  }
+
+  function requestAttack(unitUid, target) {
+    const g = UI.game;
+    const a = g.findUnit('player', unitUid);
+    if (!a) return;
+    if (UI.touchMode) {
+      openAttackConfirm(a, target);
+      return;
+    }
+    doAttack(unitUid, target);
   }
 
   function hintCannotTarget(a, d, hq) {
@@ -1790,7 +2092,19 @@
         spawnFloat(rectOf(e.unit), '重甲0伤', 'miss');
         if (e.text) showCenterFx(e.text, 'fx-good');
       } else if (e.t === 'burn') {
-        showCenterFx('手牌已满，自动弃牌（' + (e.names || []).join('、') + ' · 牌库 -' + e.count + '）', 'fx-bad');
+        if (e.source === 'strike') showCenterFx('特色手牌已满，海军歼灭指令自动失效', 'fx-bad');
+        else showCenterFx('手牌已满，自动弃牌（' + (e.names || []).join('、') + ' · 牌库 -' + e.count + '）', 'fx-bad');
+      } else if (e.t === 'drawStrike') {
+        showCenterFx((e.side === 'player' ? '【海军指令】获得「' : '【敌方海军指令】获得「') + e.card.name + '」', e.side === 'player' ? 'fx-good' : 'fx-ai');
+      } else if (e.t === 'tactic') {
+        SFX.research();
+        showCenterFx((e.side === 'player' ? '【战术卡】' : '【敌方战术卡】') + e.tactic.name + ' 发动！', e.side === 'player' ? 'fx-good' : 'fx-ai');
+      } else if (e.t === 'discard') {
+        showCenterFx('【手动弃牌】' + e.card.name + ' 已弃置 · +' + e.gain + 'F', 'fx-good');
+      } else if (e.t === 'undo') {
+        showCenterFx('【撤销】' + e.label, 'fx-good');
+      } else if (e.t === 'compensation') {
+        showCenterFx('【后手补偿】+' + e.f + 'F · 额外抽 ' + e.draw + ' 张特色牌', 'fx-good');
       } else if (e.t === 'hqhit') {
         const hqNode = document.querySelector(e.side === 'player' ? '.board-side.player-board .hq-card' : '.board-side.enemy-board .hq-card');
         drawShot(document.querySelector('[data-uid="' + e.from + '"]') || rects[e.from], hqNode, 'shell');
@@ -1817,7 +2131,7 @@
         SFX.unitMove(e.unitCat || (e.unit && e.unit.cat) || 'infantry', e.unitType || (e.unit && e.unit.typeId));
       } else if (e.t === 'swap') {
         SFX.unitMove('infantry', 'rifle');
-        showCenterFx('【换位】' + (e.name || '友方单位交换位置'), 'fx-good');
+        showCenterFx('【' + (e.dir || '') + '换位】' + (e.name || '友方单位交换位置'), 'fx-good');
       } else if (e.t === 'ability') {
         if (e.target != null) drawShot(document.querySelector('[data-uid="' + e.unit + '"]') || rects[e.unit], document.querySelector('[data-uid="' + e.target + '"]') || rects[e.target], 'air');
         if (e.text) showCenterFx(e.text, 'fx-good');
@@ -1998,6 +2312,10 @@
       const u = g.findUnit('enemy', act.unitUid);
       return tag + '「' + (u ? u.name : '单位') + '」发动技能';
     }
+    if (act.type === 'tactic') {
+      const t = g.S('enemy').tactic;
+      return tag + (t ? '发动战术卡「' + t.name + '」' : '发动战术卡');
+    }
     return '';
   }
 
@@ -2075,6 +2393,7 @@
       case 'swap': return g.swap(side, act.unitUid, act.targetUid);
       case 'attack': return g.attack(side, act.unitUid, act.target);
       case 'ability': return g.useAbility(side, act.unitUid, act.abilityId);
+      case 'tactic': return g.activateTactic(side);
       case 'choose': return g.choose(side, act.optionId, act.targetUid);
       case 'research': return g.research(side, act.typeId);
       default: return null;
@@ -2101,7 +2420,7 @@
         : `${card.cost}F · 攻 ${card.atk} / 防 ${card.def} / 油 ${card.fuel}`;
       let btnText = `消耗 ${card.pCost}P 立即研发`;
       if (!canAct) btnText = '仅限己方回合研发';
-      else if (handFull) btnText = '手牌已满（10/10）';
+      else if (handFull) btnText = '手牌已满（' + Engine.HAND_MAX + '/' + Engine.HAND_MAX + '）';
       else if (P.p < card.pCost) btnText = `还差 ${card.pCost - P.p}P`;
 
       return `<div class="rd-item ${ok ? 'affordable' : ''}">
@@ -2134,7 +2453,7 @@
         if (!btn || btn.disabled) return;
         const typeId = btn.dataset.rd;
         close();
-        actPlayer(() => g.research('player', typeId));
+        actPlayer(() => g.research('player', typeId), { undoLabel: '研发' });
       },
       onFootClick: (e, close) => { if (e.target.closest('[data-close]')) close(); }
     });
@@ -2212,7 +2531,7 @@
   }
 
   function backToMenu() {
-    BGM.stop();
+    BGM.startMenu();
     UI.game = null;
     UI.aiBusy = false;
     UI.spaceHeld = false;
@@ -2232,18 +2551,46 @@
   }
 
   /* ============================================================
-   *  交互式 6 课实战教程关卡（讲解词条 / 兵种 / 炮兵 / 重甲 / 研发）
+   *  交互式 8 课实战教程关卡（含预判 / 撤销 / 战术卡 / 弃牌）
    * ============================================================ */
   const TUTORIAL_LESSONS = [
     {
       title: '战场格局、五分区手牌与换位',
       body: `<b>战场</b> = 前线 + 预备线（COL A–F 六列）；<b>战场外</b> = 总部线（8格）+ 海军线（4格）。<br>
         我方单位统一为<b>醒目蓝</b>，敌方为<b>醒目红</b>；左上角为行动油费、左下角 <b>ATK</b>、右下角 <b>DEF</b>、右上角阵营徽章。<br>
-        每回合开始自动获得 <b>2 张 0F 钢盔填线步兵</b>（不占手牌上限）并从 60 张特色牌库抽 1 张牌。
-        <div class="tut-try">实战演练：点击左下「填线步兵」部署 2 名德国掷弹兵到预备线相邻格；点选其中一名，点击相邻友军上的 <b>⇄</b> 体验【换位】（换位后仅可攻击）！</div>`,
+        每个己方回合开始自动获得 <b>2 张 0F 钢盔填线步兵</b>（不占手牌上限）并从 80 张特色牌库抽 2 张牌；每 2 个己方回合额外获得 1 张海军歼灭指令。
+        <div class="tut-try">实战演练：点击左下「填线步兵」部署 2 名德国掷弹兵到预备线相邻格；点选其中一名，点击相邻友军上的 <b>⇄</b> 或同列前后友军上的 <b>⇅</b> 体验【换位】（换位后仅可攻击）！</div>`,
       setup(g) {
         g.S('player').f = 8;
         g.S('player').hand = [D.buildCard('eagle', 'rifle'), D.buildCard('eagle', 'rifle')].map(c => (c.uid = g.newUid(), c));
+      }
+    },
+    {
+      title: '随机先后手、攻击预判与撤销',
+      body: `每局开始<b>随机决定先后手</b>；后手方在首个己方回合获得 <b>+2F</b> 并额外抽 <b>1 张特色牌</b>。<br>
+        手机端点按可攻击的敌方单位时，会先弹出<b>攻击预判</b>，显示预计伤害、反击、伏击、重甲减伤与阵亡风险；确认后才会攻击。<br>
+        每次玩家行动都会记录最近一步；点击顶栏<b>撤销</b>或按 <b>Ctrl+Z</b> 可回退刚才的移动/换位/部署/攻击。
+        <div class="tut-try">实战演练：点选前线「掷弹兵」，再点按正前方敌军查看攻击预判后取消；随后把预备线的「III号坦克」移动到任意高亮格，点击顶栏「撤销」把它移回原位。</div>`,
+      setup(g) {
+        g.S('player').f = 12;
+        const a = g.makeUnit('player', D.buildCard('eagle', 'rifle')); a.ready = true; g.placeUnit(a, 'player', 'front', 0);
+        const tank = g.makeUnit('player', D.buildCard('eagle', 'ltank')); tank.ready = true; g.placeUnit(tank, 'player', 'reserve', 1);
+        const e = g.makeUnit('enemy', D.buildCard('bear', 'rifle')); e.def = 4; e.maxDef = 4; g.placeUnit(e, 'enemy', 'front', 0);
+      }
+    },
+    {
+      title: '战术卡、手牌上限与手动弃牌',
+      body: `<b>战术卡</b>在开局三选一，不占手牌、无需费用，每局可发动一次；发动后效果持续当前回合。点击战场左侧的战术卡即可查看并确认发动。<br>
+        特色+研发手牌上限为 <b>12 张</b>；<b>手牌已满</b>时，顶栏「弃牌 +2F」会启用。进入弃牌模式后点击一张特色/研发手牌，即可弃置并获得 <b>2F</b>；填线步兵不能手动弃置。
+        <div class="tut-try">实战演练：点击左侧「闪电战」并确认发动；然后点击顶栏「弃牌 +2F」，弃置一张特色手牌，观察 F 经费增加。</div>`,
+      setup(g) {
+        g.S('player').f = 12;
+        g.S('player').hand = [];
+        ['ltank', 'mtank', 'elite', 'sniper', 'hmg', 'commando', 'fighter', 'support', 'navy1', 'navyshell', 'how', 'atinf'].forEach(t => {
+          const c = D.buildCard('eagle', t);
+          c.uid = g.newUid();
+          g.S('player').hand.push(c);
+        });
       }
     },
     {
@@ -2335,6 +2682,9 @@
       if (e.t === 'ability' && e.name === '迟滞') s.sluggish++;
       if (e.t === 'ability' && e.name === '空优') s.airsup++;
       if (e.t === 'attack' && e.unitType === 'sniper' && !e.counter) s.snipe++;
+      if (e.t === 'tactic' && e.side === 'player') s.tactic++;
+      if (e.t === 'discard' && e.side === 'player') s.discard++;
+      if (e.t === 'undo') s.undo++;
     });
   }
 
@@ -2343,6 +2693,8 @@
     const s = UI.tutStats;
     const goals = [
       () => s.deployRifle >= 2 && s.swap >= 1,
+      () => s.undo >= 1 && (!UI.touchMode || s.preview >= 1),
+      () => s.tactic >= 1 && s.discard >= 1,
       () => s.snipe >= 1 && s.suppress >= 1,
       () => s.sluggish >= 1,
       () => ['aagun', 'atgun', 'flak'].every(k => s.selTypes[k]),
@@ -2355,7 +2707,7 @@
     $('btnTutNext').classList.toggle('primary', done);
     if (done && !UI.tutCleared) {
       UI.tutCleared = true;
-      toast('✓ 演练完成！' + (UI.tutorialIdx === 5 ? '已获得指挥官通关徽章' : '可以进入下一课'));
+      toast('✓ 演练完成！' + (UI.tutorialIdx === TUTORIAL_LESSONS.length - 1 ? '已获得指挥官通关徽章' : '可以进入下一课'));
     }
   }
 
@@ -2367,30 +2719,34 @@
     $('game').classList.remove('hidden');
     $('game').setAttribute('data-player-faction', 'eagle');
     $('tutorialBar').classList.remove('hidden');
-    BGM.start('eagle');
+    BGM.startBattle('eagle');
     loadTutorialLesson(0);
   }
 
   function loadTutorialLesson(idx) {
-    UI.tutStats = { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0 };
+    UI.tutStats = { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0, preview: 0, undo: 0, tactic: 0, discard: 0 };
     UI.tutCleared = false;
     UI.tutorialIdx = Math.max(0, Math.min(TUTORIAL_LESSONS.length - 1, idx));
     const lesson = TUTORIAL_LESSONS[UI.tutorialIdx];
-    const enemyFac = UI.tutorialIdx === 2 || UI.tutorialIdx === 3 ? 'lion' : 'bear';
+    const enemyFac = UI.tutorialIdx === 4 || UI.tutorialIdx === 5 ? 'lion' : 'bear';
     UI.game = new Engine.Game({
       playerFaction: 'eagle',
       enemyFaction: enemyFac,
       seed: 100 + UI.tutorialIdx,
       playerName: '指挥官',
-      enemyName: D.FACTIONS[enemyFac].name
+      enemyName: D.FACTIONS[enemyFac].name,
+      firstSide: 'player'
     });
     UI.sel = null;
     UI.aiBusy = false;
     UI.engineerSubOpt = null;
+    UI.discardMode = false;
+    UI.pendingAttack = null;
     lastActiveId = 'player';
     UI.game.S('player').hand = [];
     UI.game.S('enemy').hand = [];
     lesson.setup(UI.game);
+    try { UI.game.setTactic('player', 'eagle_blitz'); } catch (e) { }
 
     $('playerName').textContent = '德国（黑鹰） · 教程';
     $('enemyName').textContent = D.FACTIONS[enemyFac].name + ' · 演习靶标';
@@ -2447,7 +2803,7 @@
    *  规则手册
    * ============================================================ */
   const RULES_TABS = [
-    ['basic', '基础流程'], ['research', '科技研发'], ['board', '战线机制'], ['factions', '阵营体系'],
+    ['basic', '基础流程'], ['tactics', '战术卡'], ['research', '科技研发'], ['board', '战线机制'], ['factions', '阵营体系'],
     ['army', '陆军兵种'], ['air', '空军与海军'], ['kw', '词条'], ['traps', '陷阱']
   ];
 
@@ -2483,24 +2839,49 @@
         <h3>回合流程与 F 经费重构</h3>
         <p>1. <b>F 增长曲线</b>：第 1 回合 <b>4F</b>；第 2~5 回合每回合 <b>+2F</b>（6 / 8 / 10 / 12F）；第 6 回合起每回合 <b>+1F</b> 直至基础上限 <b>16F</b>（船坞扩建可突破至 20F）。<br>
         2. <b>战线格局</b>：前线 / 预备线为 <b>6 列（COL A—F）</b>；总部线左右各 4 格共 <b>8 格</b>；海军线 <b>4 格</b>。<br>
-        3. 行动阶段可任意顺序部署、移动、攻击、发动技能或消耗 P 点科技研发。</p>
+        3. <b>随机先后手</b>：每局随机决定先手；后手方在首个己方回合额外获得 <b>+2F</b> 并额外抽 <b>1 张特色牌</b>。<br>
+        4. 行动阶段可任意顺序部署、移动、攻击、发动战术/技能、手动弃牌或消耗 P 点科技研发。</p>
         <h3>费用</h3>
         <p><b>F（经费）</b>用于部署单位；<b>油费</b>（卡面第三个数字）是单位移动或攻击一次的花费。两者共用同一个 F 池。</p>
         <h3>行动、换位与装弹</h3>
         <p>每个单位每回合可移动一次、攻击一次，攻击后不能再移动。新部署的单位当回合无法行动，除非拥有<span class="kw">机动</span>。<br>
-        <b>换位</b>：同排相邻的两个友方非固定单位可互换位置，支付发起者油费并算作移动行动（换位后仅可攻击）。<br>
-        <b>装弹</b>：装甲与炮兵攻击一次后进入装弹状态，下一个己方回合无法攻击（仍可移动）。</p>
+        <b>换位</b>：同排左右相邻或同列前线/预备线相邻的两个友方非固定单位可互换位置，支付发起者油费并算作移动行动（换位后仅可攻击）。<br>
+        <b>装弹</b>：装甲与炮兵攻击一次后进入装弹状态，下一个己方回合无法攻击（仍可移动）。<br>
+        <b>撤销</b>：每次玩家行动都会记录最近一步；点击顶栏「撤销」或按 <code>Ctrl+Z</code> 可回退本回合最近一次部署/移动/换位/攻击/研发/战术/弃牌。结束回合后清空撤销记录。</p>
         <h3>战斗、重甲、迟滞与 50% 同归于尽</h3>
         <p>攻击造成等同于攻击力的伤害，防御力降到 0 即被消灭；<b>反击</b>：被攻击单位存活时反击；若被击杀但反击足以消灭攻击方，有 <b>50% 几率同归于尽</b>。炮兵无法反击。<br>
         <b>重甲（1/2/3）</b>：减免等同于重甲数值的<span class="kw">反坦</span>/<span class="kw">防空</span>伤害。当拥有重甲的装甲单位被反坦单位主动攻击且未受伤害（0伤）时，触发<span class="kw">迟滞</span>（下回合无法移动）。<br>
         <b>伏击</b>：敌方单位攻击时，先对其造成等同于自身攻击力的伤害；若击杀，则该次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。<br>
         <b>奋战</b>：轻型与中型坦克固有词条——若攻击击杀敌方单位，可再次移动并攻击（每回合限一次）。防空坦克、坦克歼击车与重型坦克不拥有。</p>
         <h3>五分区手牌与抽牌规则</h3>
-        <p>特色牌库 <b>60 张</b>（不含 0F 填线步兵）。手牌区分为<b>填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位</b>五区。每回合开始自动获得 <b>2 张 0F 填线步兵</b>（不占手牌上限）并从牌库<b>抽 1 张牌</b>；特色+研发手牌上限 <b>10 张</b>，手牌已满时抽牌自动弃置并扣减牌库。</p>
+        <p>特色牌库 <b>${D.DECK_SIZE} 张</b>（不含 0F 填线步兵）。手牌区分为<b>填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位</b>五区。开局获得 <b>2 张 0F 填线步兵 + 2 张特色牌</b>；每个己方回合开始自动获得 <b>2 张 0F 填线步兵</b>（不占手牌上限）并从牌库<b>抽 2 张特色牌</b>。<br>
+        <b>海军歼灭指令</b>：每 2 个己方回合（第 2、4、6…个己方回合）额外配发 <b>1 张</b>。<br>
+        特色+研发手牌上限 <b>${Engine.HAND_MAX} 张</b>，手牌已满时抽牌自动弃置并扣减牌库；周期配发的海军歼灭指令则直接失效（不进入牌库）。<br>
+        <b>手动弃牌</b>：仅在手牌已满时可用。点击顶栏「弃牌 +2F」进入弃牌模式，再点击一张特色/研发手牌弃置，立即获得 <b>2F</b>；填线步兵不能手动弃置。</p>
+        <h3>攻击预判与战术卡</h3>
+        <p><b>攻击预判</b>：手机端点按可攻击目标时先弹出预判面板，列出预计伤害、重甲减伤、反击、伏击、拦截与阵亡风险；点击「确认攻击」后执行。<br>
+        <b>战术卡</b>：开局从本阵营 3 张战术卡中选择 1 张，不占手牌、无需费用，每局可发动 1 次，效果持续当前回合；点击战场左侧战术卡确认发动。</p>
         <h3>科技研发（P）</h3>
         <p>牌局内每消灭 1 个敌方单位获得 <b>1P</b> 研发点（玩家与 AI 均有效）。消耗 4P / 8P / 12P 可立即研发本国专属王牌加入「研发单位」手牌区（快捷键 <code>R</code>）。</p>
         <h3>操作与交互提示</h3>
-        <p>所有选择场上单位的效果均取消弹窗，直接点击战场上金色高亮的目标即可。快捷键：<code>R</code> 打开研发，<code>空格</code> 结束回合，<code>Esc</code> / 右键取消选择。</p>`;
+        <p>所有选择场上单位的效果均取消弹窗，直接点击战场上金色高亮的目标即可。快捷键：<code>R</code> 打开研发，<code>空格</code> 结束回合，<code>Ctrl+Z</code> 撤销，<code>Esc</code> / 右键取消选择或退出弃牌模式。</p>`;
+    }
+    if (tab === 'tactics') {
+      return `
+        <h3>战术卡规则</h3>
+        <p>开局时从本阵营 <b>3 张战术卡</b> 中选择 1 张。战术卡<b>不进入手牌</b>、不消耗 F 经费，显示在战场左侧；每局仅可发动 <b>1 次</b>，点击后需再次确认。</p>
+        <p>发动后效果持续 <b>当前回合</b>，主要形式为降低或免除符合条件的友方单位油费，部分战术额外提供攻击力或【奋战】。战术卡不进入 80 张特色牌库。</p>
+        <table>
+          <tr><th>阵营</th><th>战术卡</th><th>效果</th></tr>
+          ${D.FACTION_ORDER.map(fid => {
+            const f = D.FACTIONS[fid];
+            return (D.TACTICS[fid] || []).map((t, i) => `<tr>
+              ${i === 0 ? `<td rowspan="3"><b style="color:${f.accent}">${f.name}</b><br><span style="font-size:10px">${f.code}</span></td>` : ''}
+              <td><b>${t.icon} ${t.name}</b><br><span style="font-size:10px">${t.tag}</span></td>
+              <td>${t.desc}</td>
+            </tr>`).join('');
+          }).join('')}
+        </table>`;
     }
     if (tab === 'research') {
       return `
@@ -2631,6 +3012,7 @@
    *  尺寸自适应
    * ============================================================ */
   function resize() {
+    detectTouchMode();
     layoutHand();
     drawPersistentFx();
     hideCombatPreview();
@@ -2644,6 +3026,28 @@
     $('enemyBoard').addEventListener('click', onBoardClick);
     $('hand').addEventListener('click', onHandClick);
     $('btnEndTurn').addEventListener('click', endTurn);
+    $('btnUndo').addEventListener('click', doUndo);
+    const discardBtn = $('btnDiscard');
+    if (discardBtn) discardBtn.addEventListener('click', () => {
+      const g = UI.game;
+      if (!g || g.state.active !== 'player' || UI.aiBusy || g.state.pending) return;
+      if (g.nonRifleHandCount('player') < Engine.HAND_MAX) {
+        toast('仅在手牌已满（' + Engine.HAND_MAX + ' 张）时可手动弃牌', true);
+        return;
+      }
+      UI.discardMode = !UI.discardMode;
+      if (UI.discardMode) {
+        UI.sel = null;
+        computeTargets();
+        render();
+        showHint('弃牌模式：点击一张特色/研发手牌弃置，获得 2F；Esc 取消', 3200);
+      } else {
+        render();
+        showHint('已退出弃牌模式');
+      }
+    });
+    const tacticPanel = $('tacticPanel');
+    if (tacticPanel) tacticPanel.addEventListener('click', openTacticConfirm);
     $('btnResearch').addEventListener('click', openResearchModal);
     const skipBtn = $('btnTargetSkip');
     if (skipBtn) skipBtn.addEventListener('click', () => { UI.engineerSubOpt = null; doChoose('skip'); });
@@ -2673,9 +3077,21 @@
       PREFS.save({ speedIdx: UI.speedIdx });
     });
     $('btnBgm').addEventListener('click', () => { BGM.toggle(); PREFS.save({ bgmEnabled: BGM.enabled }); });
+    const menuBgmBtn = $('btnMenuBgm');
+    if (menuBgmBtn) menuBgmBtn.addEventListener('click', () => { BGM.toggle(); PREFS.save({ bgmEnabled: BGM.enabled }); });
+    const menuBgmSel = $('menuBgmSelect');
+    if (menuBgmSel) menuBgmSel.addEventListener('change', () => {
+      BGM.setMenuFaction(menuBgmSel.value);
+      PREFS.save({ menuBgmFaction: BGM.menuFaction });
+    });
     const bgmVol = $('bgmVol');
     if (bgmVol) bgmVol.addEventListener('input', () => {
       BGM.setVolume(Number(bgmVol.value) / 100);
+      PREFS.save({ bgmVol: BGM.volume });
+    });
+    const menuBgmVol = $('menuBgmVol');
+    if (menuBgmVol) menuBgmVol.addEventListener('input', () => {
+      BGM.setVolume(Number(menuBgmVol.value) / 100);
       PREFS.save({ bgmVol: BGM.volume });
     });
     $('btnSound').addEventListener('click', () => {
@@ -2701,7 +3117,7 @@
       if (!UI.tutCleared) return;
       if (UI.tutorialIdx >= TUTORIAL_LESSONS.length - 1) {
         backToMenu();
-        openModal({ title: '★ 指挥官训练通关', body: '<div class="result-emblem">🎖</div><div class="pending-desc">六课演练全部完成，获得战术指挥官通关徽章！</div>', foot: '<button class="btn primary" data-close="1">领取徽章</button>', closable: true, onFootClick: (e, close) => close() });
+        openModal({ title: '★ 指挥官训练通关', body: '<div class="result-emblem">🎖</div><div class="pending-desc">八课演练全部完成，获得战术指挥官通关徽章！</div>', foot: '<button class="btn primary" data-close="1">领取徽章</button>', closable: true, onFootClick: (e, close) => close() });
         PREFS.save({ tutorialCompleted: true });
       }
       else loadTutorialLesson(UI.tutorialIdx + 1);
@@ -2710,14 +3126,24 @@
     const logBtn = $('btnLogClear');
     if (logBtn) logBtn.addEventListener('click', () => { $('logList').scrollTop = $('logList').scrollHeight; });
     window.addEventListener('resize', resize);
+    // 浏览器自动播放限制：首次触摸 / 按键后恢复当前菜单或战斗 BGM
+    const unlockBgm = () => { if (BGM.enabled) BGM.resume(); };
+    document.addEventListener('pointerdown', unlockBgm);
+    document.addEventListener('keydown', unlockBgm);
     document.addEventListener('keyup', e => { if (e.code === 'Space') UI.spaceHeld = false; });
     window.addEventListener('blur', () => { UI.spaceHeld = false; });
     document.addEventListener('keydown', e => {
       if (e.target.closest('input, select, textarea, button') || !$('modalRoot').classList.contains('hidden')) return;
       if (e.code === 'Space' && UI.aiBusy) { e.preventDefault(); UI.spaceHeld = true; return; }
       if (e.repeat) return;
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        doUndo();
+        return;
+      }
       if (e.key === 'Escape') {
         if (!$('modalRoot').classList.contains('hidden')) return;
+        if (UI.discardMode) { UI.discardMode = false; render(); showHint('已退出弃牌模式'); return; }
         if (UI.sel) setSel(null);
       }
       if ((e.key === 'r' || e.key === 'R') && UI.game && !UI.game.state.over && $('modalRoot').classList.contains('hidden')) {
@@ -2760,7 +3186,7 @@
    *  启动
    * ============================================================ */
   function init() {
-    $('sidebar').prepend($('tutorialBar'));
+    detectTouchMode();
     buildMenu();
     loadPrefs();
     bind();
@@ -2768,7 +3194,9 @@
 
     // 调试/演示：?auto=阵营&sim=轮数
     const q = new URLSearchParams(location.search);
+    UI.forceFirstSide = q.get('first') === 'player' || q.get('first') === 'enemy' ? q.get('first') : null;
     if (q.get('auto')) {
+      UI.autoMode = true;
       UI.faction = q.get('auto');
       if (q.get('diff')) UI.diff = q.get('diff');
       if (D.FACTIONS[UI.faction]) {

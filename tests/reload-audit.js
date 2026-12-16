@@ -34,9 +34,12 @@ for (let gi = 0; gi < 60; gi++) {
     try {
       if (act.type === 'deploy') g.deploy(side, act.cardUid, act.target);
       else if (act.type === 'move') g.move(side, act.unitUid, act.target);
+      else if (act.type === 'swap') g.swap(side, act.unitUid, act.targetUid);
       else if (act.type === 'attack') g.attack(side, act.unitUid, act.target);
       else if (act.type === 'ability') g.useAbility(side, act.unitUid);
       else if (act.type === 'choose') g.choose(side, act.optionId, act.targetUid);
+      else if (act.type === 'research') g.research(side, act.typeId);
+      else if (act.type === 'tactic') g.activateTactic(side);
     } catch (e) { console.log('动作失败', e.message); break; }
   }
   games++;

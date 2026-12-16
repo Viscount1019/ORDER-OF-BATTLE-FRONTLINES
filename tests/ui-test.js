@@ -6,7 +6,7 @@ const path = require('path');
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const PORT = 9333;
 const ROOT = path.resolve(__dirname, '..');
-const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html?auto=eagle&sim=3';
+const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html?auto=eagle&sim=0&first=player';
 const SHOT = path.join(ROOT, 'screenshots', 'ui-test.png');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -79,6 +79,8 @@ async function main() {
         const pick = m.querySelector('.option-btn:not(.disabled):not([disabled]), .pick, [data-skip]');
         if (pick) { pick.click(); return 'pending'; }
       }
+      const target = document.querySelector('.card.pending-target');
+      if (target) { target.click(); return 'pending-target'; }
       return 'pending-stuck';
     }
     const cards = [...document.querySelectorAll('#hand .card')].filter(c => !c.classList.contains('cant-play'));

@@ -1,6 +1,6 @@
 /* =============================================================
  *  《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》游戏引擎
- *  纯逻辑，无 DOM 依赖，可在浏览器与 Node 中运行。
+ *  纯逻辑，无 DOM 依赖，可在浏览器与 Node 中运行（含随机先后手 / 战术卡 / 撤销快照）。
  * ============================================================= */
 (function (root) {
   'use strict';
@@ -14,24 +14,28 @@
   const MAX_F = 16;        // 基础 F 槽位上限（船坞扩建最高可至 20）
   const MAX_F_HARD = 20;   // 含扩建硬上限
   const HQ_HP = 35;        // 总部生命
-  const INIT_HAND = 6;     // 开局特色牌手牌（含歼灭指令+抽牌）
-  const HAND_MAX = 10;     // 特色手牌+研发手牌上限（不含 0F 填线步兵）
+  const INIT_HAND = 4;     // 开局手牌总数（2 张 0F 填线步兵 + 2 张特色牌）
+  const HAND_MAX = 12;     // 特色手牌+研发手牌上限（不含 0F 填线步兵）
   const RIFLE_HAND_MAX = 6;// 填线步兵手牌区上限
   const ROWS = ['front', 'reserve', 'hq', 'navy'];
   const ROW_CN = { front: '前线', reserve: '预备线', hq: '总部线', navy: '海军线' };
 
   function mulberry32(a) {
-    return function () {
+    const rand = function () {
       a |= 0; a = a + 0x6D2B79F5 | 0;
       let t = Math.imul(a ^ a >>> 15, 1 | a);
       t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
+    rand.getState = () => a;
+    rand.setState = v => { a = v | 0; };
+    return rand;
   }
 
   class Game {
     constructor(opts) {
       opts = opts || {};
+      this.opts = opts;
       this.rng = mulberry32(opts.seed == null ? (Date.now() & 0x7fffffff) : opts.seed);
       this.state = {
         turn: 1,
@@ -52,6 +56,7 @@
         uid: 1
       };
       this.events = [];
+      this.undoSnapshot = null;
       this.setup(opts.playerFaction || 'eagle', opts.enemyFaction || 'bear', opts.playerName, opts.enemyName);
     }
 
@@ -64,8 +69,19 @@
       this.shuffle(st.sides.enemy.deck);
       this.dealOpeningHand('player');
       this.dealOpeningHand('enemy');
+      // 随机先后手；后手方在首次己方回合获得补偿
+      const forced = this.opts.firstSide;
+      const firstSide = forced === 'player' || forced === 'enemy'
+        ? forced
+        : (this.rand() < 0.5 ? 'player' : 'enemy');
+      st.startingSide = firstSide;
+      st.secondSide = this.other(firstSide);
+      // 战术卡：AI 自动三选一；玩家在普通对局中由 UI 三选一（deferPlayerTactic）
+      if (!this.opts.deferPlayerTactic) this.autoAssignTactic('player', true);
+      this.autoAssignTactic('enemy', true);
       this.log(null, '战斗开始：' + D.FACTIONS[pf].name + ' 对阵 ' + D.FACTIONS[ef].name, 'sys');
-      this.startTurn('player', true);
+      this.log(null, '随机先后手：' + (firstSide === 'player' ? '你' : '敌方') + '先手；后手方首回合获得 +2F 与额外 1 张特色牌', 'sys');
+      this.startTurn(firstSide, true);
     }
 
     placeInitialGuards(sideId) {
@@ -81,7 +97,7 @@
       this.placeUnit(atUnit, sideId, 'hq', 4);
     }
 
-    /** 填线步兵数量（不计入 60 张牌库与特色手牌上限） */
+    /** 填线步兵数量（不计入 80 张牌库与特色手牌上限） */
     rifleHandCount(sideId) {
       return this.S(sideId).hand.filter(c => c.typeId === 'rifle').length;
     }
@@ -104,16 +120,30 @@
     }
 
     /**
-     * 开局手牌：1 张 0F 初始步兵 + 1 张海军歼灭指令 + 抽 4 张特色牌
-     * （回合开始时再加入 2 张 0F 步兵并抽 1 张特色牌，故第1回合共 3 名 0F 步兵 + 6 张特色牌 = 9 张）
+     * 开局手牌：2 张 0F 初始步兵 + 抽 2 张特色牌。
+     * 第 1 个己方回合开始再补 2 张 0F 步兵并抽 2 张特色牌，故首回合共 4 名 0F 步兵 + 4 张特色牌 = 8 张。
+     * 海军歼灭指令改为每 2 个己方回合配发 1 张（第 2、4、6…个己方回合）。
      */
     dealOpeningHand(sideId) {
       const S = this.S(sideId);
-      this.addRiflesToHand(sideId, 1);
+      this.addRiflesToHand(sideId, 2);
+      this.draw(sideId, 2, true);
+    }
+
+    /** 将 1 张海军歼灭指令加入手牌；特色手牌已满时自动弃置并记录战报 */
+    addNavalStrikeToHand(sideId) {
+      const S = this.S(sideId);
       const strike = D.buildCard(S.faction, 'navystrike');
       strike.uid = this.newUid();
+      if (this.nonRifleHandCount(sideId) >= HAND_MAX) {
+        this.log(sideId, this.sideName(sideId) + '特色手牌已满，海军歼灭指令自动失效（不进入牌库）', 'warn');
+        this.ev({ t: 'burn', side: sideId, count: 1, names: [strike.name], source: 'strike' });
+        return false;
+      }
       S.hand.push(strike);
-      this.draw(sideId, 4, true);
+      this.log(sideId, '【海军指令】获得 1 张「海军歼灭指令」（每 2 个己方回合配发）', 'buff');
+      this.ev({ t: 'drawStrike', side: sideId, card: strike });
+      return true;
     }
 
     makeSide(id, faction, name) {
@@ -126,6 +156,8 @@
         p: 0, researched: 0,
         deck: D.buildDeck(faction),
         hand: [], discard: [],
+        tactic: null, tacticUsed: false, tacticActiveTurn: null,
+        lastSwapTurn: 0,
         flags: { noDeploy: false, drawFull: false, drawBonus: 0 },
         airCap: HQ_SLOTS
       };
@@ -238,6 +270,142 @@
 
     fCap(sideId) { const S = this.S(sideId); return Math.min(MAX_F_HARD, S.fCapBase + S.fCapBonus); }
 
+    /* ---------------- 战术卡 / 行动油费 / 撤销 / 弃牌 ---------------- */
+    tacticList(sideId) {
+      const S = this.S(sideId);
+      return (D.TACTICS && D.TACTICS[S.faction]) || [];
+    }
+
+    setTactic(sideId, tacticId, silent) {
+      const S = this.S(sideId);
+      const list = this.tacticList(sideId);
+      const def = list.find(t => t.id === tacticId);
+      if (!def) throw new Error('本阵营没有该战术卡');
+      S.tactic = Object.assign({}, def, { effect: Object.assign({}, def.effect) });
+      S.tacticUsed = false;
+      S.tacticActiveTurn = null;
+      if (!silent) {
+        this.log(sideId, '选择战术卡「' + def.name + '」：' + def.desc, 'buff');
+        this.ev({ t: 'tacticPick', side: sideId, tactic: def });
+      }
+      return S.tactic;
+    }
+
+    autoAssignTactic(sideId, silent) {
+      const list = this.tacticList(sideId);
+      if (!list.length) return null;
+      return this.setTactic(sideId, list[Math.floor(this.rand() * list.length)].id, silent);
+    }
+
+    tacticActive(sideId) {
+      const S = this.S(sideId);
+      return !!(S.tactic && S.tacticUsed && S.tacticActiveTurn === this.state.turnOf[sideId]);
+    }
+
+    /** 判断某个单位是否符合战术卡过滤条件（不要求战术已发动） */
+    tacticMatchesUnit(u, effect) {
+      if (!u || u.dead || !effect) return false;
+      if (effect.cat && u.cat !== effect.cat) return false;
+      if (effect.cats && effect.cats.indexOf(u.cat) < 0) return false;
+      if (effect.ids && effect.ids.indexOf(u.typeId) < 0) return false;
+      if (effect.rows && (!u.pos || effect.rows.indexOf(u.pos.row) < 0)) return false;
+      const tags = u.tags || [];
+      if (effect.tags && !effect.tags.every(t => tags.indexOf(t) >= 0)) return false;
+      if (effect.tagsAny && !effect.tagsAny.some(t => tags.indexOf(t) >= 0)) return false;
+      return true;
+    }
+
+    /** 当前生效战术是否作用于该单位 */
+    tacticAffects(u) {
+      if (!u || u.dead) return false;
+      const S = this.S(u.side);
+      if (!this.tacticActive(u.side)) return false;
+      return this.tacticMatchesUnit(u, S.tactic.effect);
+    }
+
+    tacticStrive(u) {
+      if (!u || !this.tacticAffects(u)) return false;
+      return !!this.S(u.side).tactic.effect.strive;
+    }
+
+    /** 单位本次行动的有效油费（受战术卡影响） */
+    fuelCost(sideId, u) {
+      const base = (u && u.fuel) || 0;
+      if (!u || !this.tacticAffects(u)) return base;
+      const effect = this.S(sideId).tactic.effect;
+      if (effect.kind === 'fuel_zero') return 0;
+      if (effect.kind === 'fuel_minus') return Math.max(0, base - (effect.amount || 0));
+      return base;
+    }
+
+    canActivateTactic(sideId) {
+      const S = this.S(sideId);
+      if (this.state.over || this.state.active !== sideId || this.state.pending) return false;
+      return !!(S.tactic && !S.tacticUsed);
+    }
+
+    activateTactic(sideId) {
+      const S = this.S(sideId);
+      if (!this.canActivateTactic(sideId)) throw new Error('本回合无法发动战术卡');
+      S.tacticUsed = true;
+      S.tacticActiveTurn = this.state.turnOf[sideId];
+      this.log(sideId, '【战术卡·' + S.tactic.name + '】' + S.tactic.desc, 'ability');
+      this.ev({ t: 'tactic', side: sideId, tactic: S.tactic });
+      return true;
+    }
+
+    /** 记录一次可撤销的玩家行动快照（只保留最近一步） */
+    pushUndo(label) {
+      const st = this.state;
+      if (st.over || st.active !== 'player' || st.pending) return false;
+      this.undoSnapshot = {
+        label: label || '行动',
+        state: JSON.parse(JSON.stringify(st)),
+        rng: this.rng.getState()
+      };
+      return true;
+    }
+
+    canUndo() {
+      return !!this.undoSnapshot && this.state.active === 'player' && !this.state.over && !this.state.pending;
+    }
+
+    undoLabel() { return this.undoSnapshot ? this.undoSnapshot.label : ''; }
+
+    clearUndo() { this.undoSnapshot = null; }
+
+    undoLast() {
+      const snap = this.undoSnapshot;
+      if (!snap) throw new Error('没有可撤销的行动');
+      this.state = snap.state;
+      this.rng.setState(snap.rng);
+      this.undoSnapshot = null;
+      this.events = [];
+      this.state.events = [];
+      this.log(null, '【撤销】已撤销：' + snap.label, 'sys');
+      this.ev({ t: 'undo', label: snap.label });
+      return snap.label;
+    }
+
+    /** 手动弃牌：仅在特色+研发手牌已满时可弃置 1 张，获得 2F */
+    discardCard(sideId, cardUid) {
+      const st = this.state;
+      if (st.over) throw new Error('对局已结束');
+      if (st.active !== sideId) throw new Error('不是你的回合');
+      if (st.pending) throw new Error('还有待处理的选择');
+      const S = this.S(sideId);
+      if (this.nonRifleHandCount(sideId) < HAND_MAX) throw new Error('仅在手牌已满时可手动弃牌');
+      const card = S.hand.find(c => c.uid === cardUid);
+      if (!card) throw new Error('手牌中没有该卡');
+      if (card.typeId === 'rifle') throw new Error('填线步兵不计入手牌上限，不能手动弃置');
+      S.hand = S.hand.filter(c => c.uid !== cardUid);
+      S.discard.push(card);
+      S.f += 2;
+      this.log(sideId, '【手动弃牌】弃置「' + card.name + '」，获得 +2F', 'buff');
+      this.ev({ t: 'discard', side: sideId, card, gain: 2 });
+      return card;
+    }
+
     /* ---------------- 回合 ---------------- */
     startTurn(sideId, first) {
       const st = this.state;
@@ -256,6 +424,7 @@
       st.turnOf[sideId]++;
       st.turn++;
       st.frontLock[sideId] = false;
+      if (sideId === 'player') this.undoSnapshot = null;
 
       // 重构 F 增长曲线：第1回合 4F；第2~5回合每回合 +2F（6/8/10/12F）；第6回合起每回合 +1F 至基础上限 16F
       const t = st.turnOf[sideId];
@@ -271,6 +440,9 @@
       if (S.faction === 'lion') {
         S.f += 2;
       }
+      // 随机先后手的后手补偿：首次己方回合额外 +2F，并在正常抽牌后额外抽 1 张
+      const secondFirstTurn = sideId === st.secondSide && t === 1;
+      if (secondFirstTurn) S.f += 2;
 
       // 整备
       const reloadingNow = [];
@@ -310,9 +482,16 @@
         if (st.over) return;
       }
 
-      // 抽牌规则：双方回合开始时，将 2 张本阵营 0F 步兵加入填线步兵区，并从 60 张特色牌库抽 1 张牌
+      // 抽牌规则：每个己方回合开始，加入 2 张 0F 填线步兵并抽 2 张特色牌；
+      // 每 2 个己方回合（第 2、4、6…回合）额外配发 1 张海军歼灭指令。
       this.addRiflesToHand(sideId, 2);
-      this.draw(sideId, 1);
+      this.draw(sideId, 2);
+      if (t % 2 === 0) this.addNavalStrikeToHand(sideId);
+      if (secondFirstTurn) {
+        this.draw(sideId, 1);
+        this.log(sideId, '【后手补偿】首回合额外 +2F，并额外抽 1 张特色牌', 'buff');
+        this.ev({ t: 'compensation', side: sideId, f: 2, draw: 1 });
+      }
       if (S.flags.drawBonus > 0) {
         const db = S.flags.drawBonus;
         S.flags.drawBonus = 0;
@@ -322,7 +501,8 @@
         S.flags.drawFull = false;
         this.draw(sideId, Math.max(0, HAND_MAX - this.nonRifleHandCount(sideId)));
       }
-      this.log(sideId, '—— ' + this.sideName(sideId) + '的回合开始（F ' + S.f + ' · +2填线步兵 · 抽1牌）——', 'turn');
+      this.log(sideId, '—— ' + this.sideName(sideId) + '的回合开始（F ' + S.f + ' · +2填线步兵 · 抽2特色牌' +
+        (t % 2 === 0 ? ' · +1歼灭指令' : '') + '）——', 'turn');
       this.ev({ t: 'turn', side: sideId });
     }
 
@@ -347,6 +527,7 @@
 
       this.log(sideId, this.sideName(sideId) + '结束回合', 'turn');
       this.ev({ t: 'endturn', side: sideId });
+      if (sideId === 'player') this.undoSnapshot = null;
 
       const next = this.other(sideId);
       this.startTurn(next, false);
@@ -963,7 +1144,8 @@
       if (!u) throw new Error('单位不存在');
       const legal = this.legalMoves(sideId, u).some(m => m.owner === target.owner && m.row === target.row && m.idx === target.idx);
       if (!legal) throw new Error('无法移动到该位置');
-      if (u.fuel > 0 && !this.pay(sideId, u.fuel)) throw new Error('油费不足');
+      const moveCost = this.fuelCost(sideId, u);
+      if (moveCost > 0 && !this.pay(sideId, moveCost)) throw new Error('油费不足');
 
       // 敌方总部线反坦拦截（装甲/机械化步兵行动前）
       this.armorReact(sideId, u);
@@ -984,20 +1166,28 @@
       return true;
     }
 
-    /** 换位：同排相邻的两个友方非固定单位可互换位置，换位算作移动行动（换位后仅可攻击） */
+    /** 换位：同排左右相邻或同列前线/预备线相邻的两个友方非固定单位可互换位置；换位算作移动行动（换位后仅可攻击） */
     legalSwaps(sideId, u) {
       if (!u || u.dead || !u.ready || u.acted || u.suppressed || u.moved || u.sluggish) return [];
       if (u.cat === 'air' || u.cat === 'navy' || u.immobile || this.isSmokeActive(u)) return [];
       if (!u.pos || (u.pos.row !== 'front' && u.pos.row !== 'reserve')) return [];
-      const arr = this.B(u.pos.owner, u.pos.row);
       const out = [];
-      [u.pos.idx - 1, u.pos.idx + 1].forEach(i => {
-        if (i < 0 || i >= arr.length) return;
-        const v = arr[i];
-        if (v && v.side === sideId && !v.immobile && !this.isSmokeActive(v)) {
-          out.push({ owner: u.pos.owner, row: u.pos.row, idx: i, uid: v.uid });
-        }
-      });
+      const seen = new Set();
+      const consider = (row, idx) => {
+        const arr = this.B(u.pos.owner, row);
+        if (idx < 0 || idx >= arr.length) return;
+        const v = arr[idx];
+        if (!v || v.side !== sideId || v.immobile || v.suppressed || v.sluggish || this.isSmokeActive(v)) return;
+        const key = v.uid;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ owner: u.pos.owner, row, idx, uid: v.uid });
+      };
+      // 左右换位
+      consider(u.pos.row, u.pos.idx - 1);
+      consider(u.pos.row, u.pos.idx + 1);
+      // 前后换位：同列的前线 ⇄ 预备线
+      consider(u.pos.row === 'front' ? 'reserve' : 'front', u.pos.idx);
       return out;
     }
 
@@ -1010,18 +1200,25 @@
       if (!u || !v) throw new Error('单位不存在');
       const legal = this.legalSwaps(sideId, u).some(s => s.uid === v.uid);
       if (!legal) throw new Error('无法与该单位换位');
-      if (u.fuel > 0 && !this.pay(sideId, u.fuel)) throw new Error('油费不足');
+      const swapCost = this.fuelCost(sideId, u);
+      if (swapCost > 0 && !this.pay(sideId, swapCost)) throw new Error('油费不足');
 
       this.armorReact(sideId, u);
       if (u.dead) { this.checkWin(); return true; }
 
-      const arr = this.B(u.pos.owner, u.pos.row);
-      const i1 = u.pos.idx, i2 = v.pos.idx;
-      arr[i1] = v; v.pos.idx = i1;
-      arr[i2] = u; u.pos.idx = i2;
+      const from = { owner: u.pos.owner, row: u.pos.row, idx: u.pos.idx };
+      const to = { owner: v.pos.owner, row: v.pos.row, idx: v.pos.idx };
+      this.removeUnit(u);
+      this.removeUnit(v);
+      this.placeUnit(u, to.owner, to.row, to.idx);
+      this.placeUnit(v, from.owner, from.row, from.idx);
       u.moved = true; // 换位后仅可攻击
-      this.ev({ t: 'swap', from: u.uid, to: v.uid, name: u.name + ' ⇄ ' + v.name });
-      this.log(sideId, '【换位】「' + u.name + '」与「' + v.name + '」交换位置（换位后仅可攻击）', 'move');
+      const dir = from.row === to.row ? '左右' : '前后';
+      this.S(sideId).lastSwapTurn = this.state.turnOf[sideId];
+      this.ev({ t: 'swap', from: u.uid, to: v.uid, dir, name: u.name + ' ⇄ ' + v.name });
+      this.log(sideId, '【' + dir + '换位】「' + u.name + '」与「' + v.name + '」交换位置（换位后仅可攻击）', 'move');
+      // 被换位的单位同样消耗本回合移动机会，但保留攻击机会
+      v.moved = true;
       this.checkWin();
       return true;
     }
@@ -1105,7 +1302,7 @@
       if (target.kind === 'hq') {
         const legal = this.legalTargets(sideId, a);
         if (!legal.hq) throw new Error('无法攻击总部');
-        if (!this.pay(sideId, a.fuel)) throw new Error('油费不足');
+        if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
         a.acted = true; a.ready = false;
         if (this.usesReload(a)) a.reloadNext = true;
         this.airReact(sideId, a);
@@ -1127,7 +1324,7 @@
       if (!d) throw new Error('目标不存在');
       const legal = this.legalTargets(sideId, a);
       if (!legal.units.some(x => x.uid === d.uid)) throw new Error('无法攻击该目标');
-      if (!this.pay(sideId, a.fuel)) throw new Error('油费不足');
+      if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
       a.acted = true; a.ready = false;
       if (this.usesReload(a)) a.reloadNext = true;
 
@@ -1198,7 +1395,7 @@
       }
 
       // 奋战：装甲单位攻击击杀敌方单位后，可再次移动并攻击（每回合限一次）
-      if (!a.dead && d.dead && this.hasTag(a, 'strive') && !a.striveUsed && !this.state.over) {
+      if (!a.dead && d.dead && (this.hasTag(a, 'strive') || this.tacticStrive(a)) && !a.striveUsed && !this.state.over) {
         a.striveUsed = true;
         a.acted = false; a.ready = true; a.moved = false;
         this.log(sideId, '【奋战】「' + a.name + '」击杀目标，可再次移动并攻击！', 'buff');
@@ -1238,6 +1435,10 @@
       if (S.faction === 'dragon' && d) {
         const F = this.S(d.side);
         if (F.faction === 'sakura') atk += 1;
+      }
+      if (this.tacticAffects(a)) {
+        const eff = this.S(a.side).tactic.effect;
+        if (eff.atk) atk += eff.atk;
       }
       return atk;
     }
@@ -1282,7 +1483,7 @@
       u.dead = true;
       this.removeUnit(u);
       const fac = u.faction || this.S(u.side).faction;
-      // 0F 填线步兵不洗回 60 张特色牌库
+      // 0F 填线步兵不洗回 80 张特色牌库
       if (u.typeId !== 'rifle') {
         this.S(u.side).discard.push({ uid: u.cardUid || this.newUid(), ...D.buildCard(fac, u.typeId) });
       }
@@ -1373,11 +1574,12 @@
     abilitiesOf(u) {
       if (!u) return [];
       const list = [];
-      if (this.hasTag(u, 'strafe')) list.push({ id: 'strafe', name: '扫射', cost: u.fuel, desc: D.KEYWORDS.strafe.d });
-      if (this.hasTag(u, 'tankhunt')) list.push({ id: 'tankhunt', name: '坦猎', cost: u.fuel, desc: D.KEYWORDS.tankhunt.d });
-      if (this.hasTag(u, 'supply')) list.push({ id: 'supply', name: '补给', cost: u.fuel, desc: D.KEYWORDS.supply.d });
-      if (this.hasTag(u, 'airsup')) list.push({ id: 'airsup', name: '空优', cost: u.fuel, desc: D.KEYWORDS.airsup.d });
-      if (this.hasTag(u, 'aoe')) list.push({ id: 'aoe', name: '群伤', cost: u.fuel, desc: D.KEYWORDS.aoe.d });
+      const cost = this.fuelCost(u.side, u);
+      if (this.hasTag(u, 'strafe')) list.push({ id: 'strafe', name: '扫射', cost, desc: D.KEYWORDS.strafe.d });
+      if (this.hasTag(u, 'tankhunt')) list.push({ id: 'tankhunt', name: '坦猎', cost, desc: D.KEYWORDS.tankhunt.d });
+      if (this.hasTag(u, 'supply')) list.push({ id: 'supply', name: '补给', cost, desc: D.KEYWORDS.supply.d });
+      if (this.hasTag(u, 'airsup')) list.push({ id: 'airsup', name: '空优', cost, desc: D.KEYWORDS.airsup.d });
+      if (this.hasTag(u, 'aoe')) list.push({ id: 'aoe', name: '群伤', cost, desc: D.KEYWORDS.aoe.d });
       return list;
     }
 
@@ -1388,7 +1590,7 @@
 
     canUseAbility(sideId, u, abilityId) {
       if (!u || u.dead || this.state.active !== sideId) return false;
-      if (!u.ready || u.acted || u.suppressed || u.reloading) return false;
+      if (!u.ready || u.acted || u.moved || u.suppressed || u.reloading) return false;
       const list = this.abilitiesOf(u);
       const info = abilityId ? list.find(x => x.id === abilityId) : list[0];
       if (!info) return false;
@@ -1566,7 +1768,7 @@
           const t = this.findUnit(enemyId, optionId);
           if (!t || !p.targets.includes(t.uid)) fail('目标无效');
           done();
-          this.pay(sideId, unit.fuel);
+          this.pay(sideId, this.fuelCost(sideId, unit));
           unit.acted = true; unit.ready = false;
           this.airReact(sideId, unit);
           if (unit.dead) { this.checkWin(); return true; }
@@ -1581,7 +1783,7 @@
           const t = this.findUnit(sideId, optionId);
           if (!t || !p.targets.includes(t.uid)) fail('目标无效');
           done();
-          this.pay(sideId, unit.fuel);
+          this.pay(sideId, this.fuelCost(sideId, unit));
           unit.acted = true; unit.ready = false;
           this.airReact(sideId, unit);
           if (unit.dead) { this.checkWin(); return true; }
@@ -1596,7 +1798,7 @@
           const t = this.findUnit(enemyId, optionId);
           if (!t || !p.targets.includes(t.uid)) fail('目标无效');
           done();
-          this.pay(sideId, unit.fuel);
+          this.pay(sideId, this.fuelCost(sideId, unit));
           unit.acted = true; unit.ready = false;
           this.airReact(sideId, unit);
           if (unit.dead) { this.checkWin(); return true; }
@@ -1607,7 +1809,7 @@
         }
         case 'aoe': {
           done();
-          if (!this.pay(sideId, unit.fuel)) fail('油费不足');
+          if (!this.pay(sideId, this.fuelCost(sideId, unit))) fail('油费不足');
           unit.acted = true; unit.ready = false;
           if (this.usesReload(unit)) unit.reloadNext = true;
           const row = optionId === 'front' ? 'front' : 'reserve';
@@ -1638,7 +1840,8 @@
           this.ev({ t: 'ability', name: isAnnihilate ? '歼灭指令' : '精确打击' });
           this.destroy(t, isAnnihilate ? '歼灭指令' : '精确打击');
           done();
-          if (p.navyCard) S.discard.push(p.navyCard);
+          // 歼灭指令为周期配发的指令卡，不进入 80 张特色牌库循环
+          if (p.navyCard && !isAnnihilate) S.discard.push(p.navyCard);
           this.checkWin();
           if (!this.state.over && !p.noEndTurn) this.endTurn(sideId);
           return true;

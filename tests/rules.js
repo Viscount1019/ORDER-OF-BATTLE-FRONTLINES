@@ -1,17 +1,18 @@
-/* 新规则断言测试：反击同归于尽 / 装弹 / 严格相邻 / 预备线免疫 / 整线陷阱 / 开局手牌 */
+/* 新规则断言测试：反击同归于尽 / 装弹 / 严格相邻 / 前后换位 / 预备线免疫 / 整线陷阱 / 抽牌 */
 require('../js/data.js');
 require('../js/engine.js');
 require('../js/ai.js');
 
 const Engine = globalThis.Engine;
 const D = globalThis.CardData;
+const AI = globalThis.AI;
 let pass = 0, fail = 0;
 function ok(cond, msg) {
   if (cond) { pass++; console.log('  ✓ ' + msg); }
   else { fail++; console.log('  ✗ ' + msg); }
 }
 function fresh(a, b) {
-  const g = new Engine.Game({ playerFaction: a || 'eagle', enemyFaction: b || 'bear', seed: 7 });
+  const g = new Engine.Game({ playerFaction: a || 'eagle', enemyFaction: b || 'bear', seed: 7, firstSide: 'player' });
   g.startTurn('player');
   g.state.active = 'player';
   g.S('player').f = 20;
@@ -127,6 +128,28 @@ console.log('4. 预备线免疫');
   ok(g.legalTargets('player', fighter).units.some(u => u.uid === invader.uid) === true, '空军可以攻击突入预备线的敌军');
 }
 
+/* ---------- 4b. 左右换位与前后换位 ---------- */
+console.log('4b. 左右换位与前后换位');
+{
+  const g = fresh('eagle', 'bear');
+  const left = put(g, 'player', 'rifle', 'reserve', 0);
+  const right = put(g, 'player', 'rifle', 'reserve', 1);
+  const front = put(g, 'player', 'rifle', 'front', 1);
+  const enemy = put(g, 'enemy', 'rifle', 'front', 1);
+  left.ready = true; right.ready = true; front.ready = true;
+  ok(g.legalSwaps('player', left).some(s => s.uid === right.uid), '同排左右相邻友军可换位');
+  ok(g.legalSwaps('player', right).some(s => s.uid === front.uid), '同列前线/预备线相邻友军可前后换位');
+  g.swap('player', right.uid, front.uid);
+  const rightAfter = g.findUnit('player', right.uid);
+  const frontAfter = g.findUnit('player', front.uid);
+  ok(rightAfter.pos.row === 'front' && rightAfter.pos.idx === 1 && frontAfter.pos.row === 'reserve',
+    '前后换位后两个单位位置互换');
+  ok(rightAfter.moved === true && rightAfter.acted === false && rightAfter.ready === true,
+    '换位算作移动行动且未消耗攻击机会');
+  ok(g.legalMoves('player', rightAfter).length === 0, '换位后不可再移动');
+  ok(g.legalTargets('player', rightAfter).units.some(u => u.uid === enemy.uid), '换位后可攻击同列正对目标');
+}
+
 /* ---------- 5. 整条战线陷阱 ---------- */
 console.log('5. 整线陷阱');
 {
@@ -148,27 +171,48 @@ console.log('5. 整线陷阱');
   ok(g.state.frontLock.enemy === true, '铁丝网封锁本回合继续进入前线');
 }
 
-/* ---------- 6. 开局手牌（3 名填线步兵 + 6 张特色牌 = 9 张） ---------- */
+/* ---------- 6. 开局手牌与新抽牌规则（每回合 2 填线 + 2 特色，每 2 回合 1 歼灭） ---------- */
 console.log('6. 开局手牌与填线步兵');
 {
-  const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'dragon', seed: 11 });
+  const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'dragon', seed: 11, firstSide: 'player' });
   const hand = g.S('player').hand;
   const rifles = hand.filter(c => c.typeId === 'rifle').length;
-  const inf = hand.filter(c => c.cat === 'infantry').length;
   const strike = hand.filter(c => c.typeId === 'navystrike').length;
-  ok(rifles === 3, '第1回合共 3 名 0F 填线步兵（1 开局 + 2 回合补给，实际 ' + rifles + '）');
-  ok(inf >= 3, '步兵类手牌不少于 3 张（实际 ' + inf + '）');
-  ok(strike === 1, '开局配发 1 张海军歼灭指令（实际 ' + strike + '）');
-  ok(hand.length === 9, '第1回合起手 9 张（3 步兵 + 6 特色牌，实际 ' + hand.length + '）');
-  ok(g.S('player').deck.length + hand.length === 64, '60 张特色牌库 + 额外歼灭指令（' + (g.S('player').deck.length + hand.length) + ' 张）');
+  ok(rifles === 4, '第1回合共 4 名 0F 填线步兵（开局 2 + 首回合补给 2，实际 ' + rifles + '）');
+  ok(strike === 0, '第1回合尚未配发海军歼灭指令（实际 ' + strike + '）');
+  ok(hand.length === 8, '第1回合起手 8 张（4 填线 + 4 特色牌，实际 ' + hand.length + '）');
+  ok(g.S('player').deck.length + g.nonRifleHandCount('player') === 80,
+    '80 张特色牌库（开局抽 2 + 首回合抽 2 后牌库 ' + g.S('player').deck.length + ' 张）');
+
+  g.startTurn('player'); // 第 2 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 2 个己方回合配发 1 张海军歼灭指令');
+  g.startTurn('player'); // 第 3 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 3 个己方回合不重复配发歼灭指令');
+  g.startTurn('player'); // 第 4 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 2, '第 4 个己方回合再配发 1 张海军歼灭指令');
+}
+{
+  const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 12 });
+  g.state.active = 'player';
+  const S = g.S('player');
+  S.hand = [];
+  for (let i = 0; i < Engine.HAND_MAX; i++) {
+    const c = D.buildCard('eagle', 'mtank');
+    c.uid = g.newUid();
+    S.hand.push(c);
+  }
+  const deckBefore = S.deck.length;
+  g.draw('player', 2, true);
+  ok(g.nonRifleHandCount('player') === Engine.HAND_MAX && S.deck.length === deckBefore - 2,
+    '特色+研发手牌上限 12 张，超出手牌自动弃置并扣减牌库');
 }
 
-/* ---------- 7. 牌库 60 张 ---------- */
+/* ---------- 7. 牌库 80 张 ---------- */
 console.log('7. 牌库容量');
 {
   D.FACTION_ORDER.forEach(f => {
     const deck = D.buildDeck(f);
-    ok(deck.length === 60, D.FACTIONS[f].name + ' 牌库 ' + deck.length + ' 张');
+    ok(deck.length === 80, D.FACTIONS[f].name + ' 牌库 ' + deck.length + ' 张');
   });
 }
 
@@ -359,12 +403,15 @@ console.log('14. 伏击词条');
   ok(d.dead && !a.dead && a.def === a.maxDef - 3, '伏击未能击杀时敌方攻击照常结算（装甲先受 3 伤，随后击杀狙击手）');
 }
 
-/* ---------- 15. 日本 0F 步兵 / 英国 8P 研发 ---------- */
-console.log('15. 日本 0F 步兵与英国 8P 研发');
+/* ---------- 15. 日本 0F 步兵 / 中国 0F 步兵 / 英国 8P 研发 ---------- */
+console.log('15. 日本/中国 0F 步兵与英国 8P 研发');
 {
   const rifle = D.buildCard('sakura', 'rifle');
   ok(rifle.cost === 0 && rifle.atk === 3 && rifle.def === 1 && rifle.fuel === 1 && rifle.tags.indexOf('maneuver') >= 0,
     '日本初始步兵为 0F 3-1-1 机动');
+  const cnRifle = D.buildCard('dragon', 'rifle');
+  ok(cnRifle.cost === 0 && cnRifle.atk === 2 && cnRifle.def === 1 && cnRifle.fuel === 1 && cnRifle.tags.indexOf('guerrilla') >= 0,
+    '中国初始步兵为 0F 2-1-1 游击');
   const g = fresh('lion', 'eagle');
   const navy = D.buildCard('lion', 'lion_rd2');
   navy.uid = g.newUid();
@@ -374,6 +421,91 @@ console.log('15. 日本 0F 步兵与英国 8P 研发');
   g.resolveNavySupport('player', navy);
   ok(!aa.dead, '英国 8P 研发「皇家海军光辉号」不再消灭敌方防空单位');
   ok(D.NAVY_EFFECTS.illustrious.desc.indexOf('消灭') < 0, '8P 研发说明已移除消灭防空单位效果');
+}
+
+/* ---------- 16. 随机先后手与后手补偿 ---------- */
+console.log('16. 随机先后手与后手补偿');
+{
+  const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 21, firstSide: 'player' });
+  ok(g.state.startingSide === 'player' && g.state.active === 'player', '可指定玩家先手');
+  const g2 = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 22, firstSide: 'enemy' });
+  ok(g2.state.startingSide === 'enemy' && g2.state.active === 'enemy', '随机/指定敌方先手时由敌方开始');
+  ok(g2.nonRifleHandCount('player') === 2, '后手方开局保持 2 张特色牌');
+  g2.startTurn('player');
+  ok(g2.S('player').f === 6, '后手方首个己方回合额外 +2F（4→6）');
+  ok(g2.nonRifleHandCount('player') === 5, '后手方首回合额外抽 1 张特色牌（2+2+1）');
+}
+
+/* ---------- 17. 战术卡 ---------- */
+console.log('17. 战术卡三选一与减油效果');
+{
+  const g = fresh('eagle', 'bear');
+  ok(D.TACTICS.eagle.length === 3, '每个阵营提供 3 张战术卡');
+  g.setTactic('player', 'eagle_blitz');
+  const tank = put(g, 'player', 'ltank', 'front', 0);
+  ok(g.fuelCost('player', tank) === 1, '战术未发动时油费保持基础值');
+  g.activateTactic('player');
+  ok(g.tacticActive('player') && g.fuelCost('player', tank) === 0, '闪电战使友方轻/中型坦克本回合油费为 0');
+  let twice = false;
+  try { g.activateTactic('player'); } catch (e) { twice = true; }
+  ok(twice, '战术卡每局只能发动一次');
+
+  const g2 = fresh('white_eagle', 'bear');
+  g2.setTactic('player', 'us_air');
+  const f = put(g2, 'player', 'fighter', 'hq', 0);
+  g2.activateTactic('player');
+  ok(g2.fuelCost('player', f) === 0 && g2.attackPower(f, null) === f.atk + 1,
+    '空中优势使空军油费为 0 且攻击力 +1');
+}
+
+/* ---------- 18. 撤销动作 ---------- */
+console.log('18. 撤销动作');
+{
+  const g = fresh('eagle', 'bear');
+  const u = put(g, 'player', 'rifle', 'reserve', 0);
+  u.ready = true;
+  g.S('player').f = 20;
+  const f0 = g.S('player').f;
+  g.pushUndo('移动');
+  g.move('player', u.uid, { owner: 'player', row: 'front', idx: 0 });
+  ok(g.findUnit('player', u.uid).pos.row === 'front' && g.S('player').f === f0 - 1, '移动后位置与油费发生变化');
+  g.undoLast();
+  const back = g.findUnit('player', u.uid);
+  ok(back.pos.row === 'reserve' && back.pos.idx === 0 && g.S('player').f === f0, '撤销后位置与油费完全恢复');
+  ok(g.canUndo() === false, '撤销后不再保留重复快照');
+}
+
+/* ---------- 18b. AI 使用前后换位 ---------- */
+console.log('18b. AI 前后换位');
+{
+  const g = fresh('eagle', 'bear');
+  g.state.active = 'enemy';
+  g.S('enemy').hand = [];
+  g.S('enemy').tacticUsed = true;
+  g.S('enemy').f = 20;
+  const hurt = put(g, 'enemy', 'rifle', 'front', 0);
+  hurt.def = 1;
+  hurt.ready = true;
+  put(g, 'enemy', 'rifle', 'reserve', 0);
+  const act = AI.next(g, 'enemy', 'normal');
+  ok(act && act.type === 'swap' && act.unitUid === hurt.uid, 'AI 会把残血前排单位与同列预备线单位换位');
+}
+
+/* ---------- 19. 手动弃牌 ---------- */
+console.log('19. 手动弃牌换经费');
+{
+  const g = fresh('eagle', 'bear');
+  g.S('player').hand = [];
+  for (let i = 0; i < Engine.HAND_MAX; i++) {
+    const c = D.buildCard('eagle', 'mtank'); c.uid = g.newUid(); g.S('player').hand.push(c);
+  }
+  const f0 = g.S('player').f, card = g.S('player').hand[0];
+  g.discardCard('player', card.uid);
+  ok(g.nonRifleHandCount('player') === Engine.HAND_MAX - 1 && g.S('player').f === f0 + 2,
+    '满手牌时弃 1 张特色牌，手牌 -1、经费 +2F');
+  let rejected = false;
+  try { g.discardCard('player', g.S('player').hand[0].uid); } catch (e) { rejected = true; }
+  ok(rejected, '手牌未满时禁止继续手动弃牌');
 }
 
 console.log('\n结果: ' + pass + ' 通过 / ' + fail + ' 失败');

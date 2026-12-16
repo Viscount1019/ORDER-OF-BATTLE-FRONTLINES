@@ -1,11 +1,12 @@
 /* =============================================================
  *  《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》AI 对手
- *  next(game, side, difficulty) -> 一个动作 | null
+ *  next(game, side, difficulty) -> 一个动作 | null（含战术卡 / 前后换位）
  * ============================================================= */
 (function (root) {
   'use strict';
 
   const D = root.CardData;
+  const HAND_MAX = (root.Engine && root.Engine.HAND_MAX) || 12;
 
   const DIFF = {
     easy: { attackBias: 1.4, deployKeep: 0, moveChance: 0.55, ability: 0.5 },
@@ -107,7 +108,7 @@
   /* ---------------- 研发 ---------------- */
   function chooseResearch(game, side, diff) {
     const S = game.S(side);
-    if (S.p < 4 || game.nonRifleHandCount(side) >= 10) return null;
+    if (S.p < 4 || game.nonRifleHandCount(side) >= HAND_MAX) return null;
     const projects = D.getResearchProjects(S.faction);
     if (!projects.length) return null;
 
@@ -128,6 +129,23 @@
       }
     }
     return null;
+  }
+
+  /* ---------------- 战术卡 ---------------- */
+  function chooseTactic(game, side, diff) {
+    if (!game.canActivateTactic(side)) return null;
+    const t = game.S(side).tactic;
+    if (!t) return null;
+    const affected = game.unitsOf(side).filter(u => game.tacticMatchesUnit(u, t.effect));
+    const ready = affected.filter(u => u.ready && !u.acted && !u.suppressed);
+    if (!ready.length) return null;
+    const actionable = ready.filter(u => game.fuelCost(side, u) <= game.S(side).f &&
+      (game.canAttack(u) || game.legalMoves(side, u).length));
+    if (!actionable.length) return null;
+    // 至少两单位受益，或单个单位本次行动油费≥2时才有发动价值
+    if (ready.length < 2 && (ready[0].fuel < 2) && !(t.effect.strive || t.effect.atk)) return null;
+    if (diff === 'easy' && game.rand() < 0.25) return null;
+    return { type: 'tactic' };
   }
 
   function chooseDeploy(game, side, diff) {
@@ -228,7 +246,7 @@
     let best = null;
     for (const a of game.unitsOf(side)) {
       if (!game.canAttack(a)) continue;
-      if (a.fuel > S.f) continue;
+      if (game.fuelCost(side, a) > S.f) continue;
       const legal = game.legalTargets(side, a);
       const candidates = [];
       if (legal.hq) candidates.push({ kind: 'hq' });
@@ -247,7 +265,7 @@
   /* ---------------- 移动 ---------------- */
   function hasGoodAttack(game, side, u) {
     if (!game.canAttack(u)) return false;
-    if (u.fuel > game.S(side).f) return false;
+    if (game.fuelCost(side, u) > game.S(side).f) return false;
     const legal = game.legalTargets(side, u);
     if (legal.hq && attackScore(game, side, u, { kind: 'hq' }) >= 3) return true;
     return legal.units.some(d => attackScore(game, side, u, { kind: 'unit', uid: d.uid }) >= 3);
@@ -260,7 +278,7 @@
     let best = null;
     for (const u of game.unitsOf(side)) {
       if (!u.ready || u.acted || u.suppressed || u.moved || u.sluggish) continue;
-      if (u.fuel > S.f) continue;
+      if (game.fuelCost(side, u) > S.f) continue;
       if (hasGoodAttack(game, side, u)) continue;
       const moves = game.legalMoves(side, u);
       if (!moves.length) continue;
@@ -281,6 +299,40 @@
     if (best.s < 0.8) return null;
     if (diff === 'easy' && game.rand() > d.moveChance) return null;
     return { type: 'move', unitUid: best.unitUid, target: best.target };
+  }
+
+  /* ---------------- 前后/左右换位 ---------------- */
+  function bestSwap(game, side, diff) {
+    const S = game.S(side);
+    if (S.lastSwapTurn && S.lastSwapTurn === game.state.turnOf[side]) return null;
+    let best = null;
+    for (const u of game.unitsOf(side)) {
+      if (!u.ready || u.acted || u.moved || u.suppressed || u.sluggish) continue;
+      if (game.fuelCost(side, u) > S.f) continue;
+      for (const s of game.legalSwaps(side, u)) {
+        const v = game.findUnit(side, s.uid);
+        if (!v) continue;
+        let score = 0;
+        if (u.pos.row === 'front' && s.row === 'reserve') {
+          // 残血单位后撤
+          score = u.def * 2 <= u.maxDef ? 3.2 : -1;
+        } else if (u.pos.row === 'reserve' && s.row === 'front') {
+          // 健康单位前推；不要把残血单位送到前线
+          score = u.def * 2 > u.maxDef ? 2.6 : -2;
+          if (v.def * 2 <= v.maxDef) score -= 2.5;
+          if (u.cat === 'armor') score += 0.5;
+        } else {
+          // 左右调整：优先让非掩护单位站到掩护单位旁
+          score = 0.2;
+          if (tag(v, 'cover') && !tag(u, 'cover')) score += 1.4;
+          if (tag(u, 'cover') && !tag(v, 'cover')) score += 0.6;
+        }
+        if (!best || score > best.s) best = { s: score, unitUid: u.uid, targetUid: v.uid };
+      }
+    }
+    if (!best || best.s < 2) return null;
+    if (diff === 'easy' && game.rand() < 0.35) return null;
+    return { type: 'swap', unitUid: best.unitUid, targetUid: best.targetUid };
   }
 
   /* ---------------- 技能 ---------------- */
@@ -426,12 +478,16 @@
 
     const a0 = chooseResearch(game, side, diff);
     if (a0) return a0;
+    const aT = chooseTactic(game, side, diff);
+    if (aT) return aT;
     const a1 = chooseDeploy(game, side, diff);
     if (a1) return a1;
     const a2 = bestAbility(game, side, diff);
     if (a2) return a2;
     const a3 = bestAttack(game, side, diff);
     if (a3) return a3;
+    const aSwap = bestSwap(game, side, diff);
+    if (aSwap) return aSwap;
     const a4 = bestMove(game, side, diff);
     if (a4) return a4;
     return { type: 'end' };
