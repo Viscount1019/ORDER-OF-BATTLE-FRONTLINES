@@ -2375,7 +2375,6 @@
           done();
           if (p.navyCard) S.discard.push(p.navyCard);
           this.checkWin();
-          if (!this.state.over) this.endTurn(sideId);
           return true;
         }
         case 'snipe': {
@@ -2389,7 +2388,6 @@
           // 歼灭指令为周期配发的指令卡，不进入 60 张特色牌库循环
           if (p.navyCard && !isAnnihilate) S.discard.push(p.navyCard);
           this.checkWin();
-          if (!this.state.over && !p.noEndTurn) this.endTurn(sideId);
           return true;
         }
         case 'suppress_inf': {
@@ -2420,7 +2418,7 @@
         S.discard.push(card);
         this.state.pending = null;
         this.checkWin();
-        if (!this.state.over) this.endTurn(sideId);
+        // 正式版 1.0：所有海军指令均不结束回合，玩家可以继续行动。
       };
 
       switch (eff) {

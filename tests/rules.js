@@ -442,6 +442,21 @@ console.log('15. 日本/中国 0F 步兵与英国 8P 研发');
   g.resolveNavySupport('player', navy);
   ok(!aa.dead, '英国 8P 研发「皇家海军光辉号」不再消灭敌方防空单位');
   ok(D.NAVY_EFFECTS.illustrious.desc.indexOf('消灭') < 0, '8P 研发说明已移除消灭防空单位效果');
+
+  const gNavy = fresh('eagle', 'lion');
+  const killAA = D.buildCard('eagle', 'navy2');
+  killAA.uid = gNavy.newUid();
+  const turnBefore = gNavy.state.turn;
+  gNavy.resolveNavySupport('player', killAA);
+  ok(gNavy.state.active === 'player' && gNavy.state.turn === turnBefore,
+    '海军支援指令（反潜打击）发动后不结束回合');
+
+  const gSweep = fresh('eagle', 'lion');
+  const sweep = D.buildCard('eagle', 'navy1');
+  sweep.uid = gSweep.newUid();
+  gSweep.resolveNavySupport('player', sweep);
+  gSweep.choose('player', 'front');
+  ok(gSweep.state.active === 'player', '海军饱和炮击结算后不结束回合');
 }
 
 /* ---------- 16. 随机先后手与后手补偿 ---------- */
@@ -810,8 +825,8 @@ console.log('22. 将领卡与跳过兜底');
 }
 
 console.log('\n结果: ' + pass + ' 通过 / ' + fail + ' 失败');
-/* ---------- 19. v3 新规则：炮兵免反击 / 迟滞扩展 / 群伤友伤 / 研发点来源 ---------- */
-console.log('19. v3 新规则（炮兵/迟滞/群伤/研发点）');
+/* ---------- 19. 现行新规则：炮兵免反击 / 迟滞扩展 / 群伤友伤 / 研发点来源 ---------- */
+console.log('19. 现行新规则（炮兵/迟滞/群伤/研发点）');
 {
   const g = fresh('eagle', 'bear');
   const gun = put(g, 'player', 'atgun', 'hq', 0); gun.ready = true; gun.atk = 3;
@@ -929,6 +944,19 @@ console.log('19. v3 新规则（炮兵/迟滞/群伤/研发点）');
   put(g, 'player', 'mtank', 'front', 3);
   g.S('enemy').hp = 10;
   ok(AI.assessPosture(g, 'player') === 'attack', 'AI 在兵力占优且敌方总部受损时切换进攻姿态');
+}
+{
+  /* AI 第一回合：即使手中有特色单位，也会先用 0F 填线步兵补预备线 */
+  const g = fresh('eagle', 'bear');
+  const rifle = D.buildCard('eagle', 'rifle');
+  const elite = D.buildCard('eagle', 'elite');
+  rifle.uid = g.newUid(); elite.uid = g.newUid();
+  g.prepareCard('player', rifle); g.prepareCard('player', elite);
+  g.S('player').hand = [rifle, elite];
+  const act = AI.next(g, 'player', 'normal');
+  const card = act && act.type === 'deploy' ? g.S('player').hand.find(c => c.uid === act.cardUid) : null;
+  ok(card && card.typeId === 'rifle' && act.target.row === 'reserve',
+    'AI 在预备线为空时优先部署 0F 填线步兵补线');
 }
 
 console.log('\n最终结果: ' + pass + ' 通过 / ' + fail + ' 失败');

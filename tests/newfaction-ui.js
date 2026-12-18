@@ -7,7 +7,7 @@ const os = require('os');
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const ROOT = path.resolve(__dirname, '..');
 const PORT = 9611;
-const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html';
+const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html?nosplash=1';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {

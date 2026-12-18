@@ -123,7 +123,7 @@
     hunter: { cat: 'air', cost: 6, atk: 6, def: 5, fuel: 3, tags: ['tankhunt', 'air_at', 'selfdef'], selfDef: 2, heavyArmor: 1, place: 'air', role: 'tankhunt', art: 'hunter' },
     hunter_heavy: { cat: 'air', cost: 9, atk: 9, def: 7, fuel: 4, tags: ['tankhunt', 'air_at', 'selfdef'], selfDef: 3, heavyArmor: 2, place: 'air', role: 'tankhunt', art: 'hunter' },
 
-    /* 海军 · 战场支援型（一次性，发动后弃置并结束回合） */
+    /* 海军 · 战场支援型（一次性，发动后弃置；正式版 1.0 起不结束回合） */
     navy1: { cat: 'navy', cost: 7, atk: 0, def: 3, fuel: 0, tags: [], place: 'navy', navy: 'support', effect: 'sweep', art: 'battleship' },
     navy2: { cat: 'navy', cost: 3, atk: 0, def: 3, fuel: 0, tags: [], place: 'navy', navy: 'support', effect: 'kill_aa', art: 'destroyer' },
     navy3: { cat: 'navy', cost: 5, atk: 0, def: 3, fuel: 0, tags: [], place: 'navy', navy: 'support', effect: 'jam', art: 'cruiser' },
@@ -225,18 +225,18 @@
 
   /* ---------------- 海军支援效果 ---------------- */
   const NAVY_EFFECTS = {
-    sweep: { name: '饱和炮击', desc: '消灭敌方前线或预备线的所有单位。', cost: 7 },
-    kill_aa: { name: '反潜打击', desc: '消灭敌方防空型海军。', cost: 3 },
-    jam: { name: '电子干扰', desc: '下一个敌方回合无法部署单位。', cost: 5 },
-    airwing: { name: '舰载机支援', desc: '将最多4架战斗机加入总部线。', cost: 6 },
-    kill_support: { name: '破交作战', desc: '消灭敌方战场支援型海军。', cost: 3 },
-    production: { name: '战时生产', desc: '下一个友方回合获得额外10F，并抽牌至手牌满。', cost: 7 },
-    dockyard: { name: '船坞扩建', desc: '获得额外2个F槽位。', cost: 4 },
-    snipe: { name: '精确打击', desc: '消灭一个敌方单位。', cost: 6 },
-    annihilate: { name: '歼灭指令', desc: '消灭一个敌方单位；可清除突入我方预备线的敌军。不结束回合。', cost: 2 },
-    illustrious: { name: '光辉舰载突击', desc: '将最多8架战斗机加入总部线。', cost: 8 },
-    missouri: { name: '密苏里齐射', desc: '消灭敌方前线与预备线所有装甲与炮兵单位，并使下个己方回合额外获得6F且抽3张牌。', cost: 10 },
-    hundred_regiments: { name: '百团总攻', desc: '在我方所有空的预备线与前线格子部署3/3机动游击反坦步兵，并对敌方前线与预备线所有单位造成3点伤害（不结束回合）。', cost: 8 }
+    sweep: { name: '饱和炮击', desc: '消灭敌方前线或预备线的所有单位。发动后不结束回合。', cost: 7 },
+    kill_aa: { name: '反潜打击', desc: '消灭敌方防空型海军。发动后不结束回合。', cost: 3 },
+    jam: { name: '电子干扰', desc: '下一个敌方回合无法部署单位。发动后不结束回合。', cost: 5 },
+    airwing: { name: '舰载机支援', desc: '将最多4架战斗机加入总部线。发动后不结束回合。', cost: 6 },
+    kill_support: { name: '破交作战', desc: '消灭敌方战场支援型海军。发动后不结束回合。', cost: 3 },
+    production: { name: '战时生产', desc: '下一个友方回合获得额外10F，并抽牌至手牌满。发动后不结束回合。', cost: 7 },
+    dockyard: { name: '船坞扩建', desc: '获得额外2个F槽位。发动后不结束回合。', cost: 4 },
+    snipe: { name: '精确打击', desc: '消灭一个敌方单位。发动后不结束回合。', cost: 6 },
+    annihilate: { name: '歼灭指令', desc: '消灭一个敌方单位；可清除突入我方预备线的敌军。发动后不结束回合。', cost: 2 },
+    illustrious: { name: '光辉舰载突击', desc: '将最多8架战斗机加入总部线。发动后不结束回合。', cost: 8 },
+    missouri: { name: '密苏里齐射', desc: '消灭敌方前线与预备线所有装甲与炮兵单位，并使下个己方回合额外获得6F且抽3张牌。发动后不结束回合。', cost: 10 },
+    hundred_regiments: { name: '百团总攻', desc: '在我方所有空的预备线与前线格子部署3/3机动游击反坦步兵，并对敌方前线与预备线所有单位造成3点伤害。发动后不结束回合。', cost: 8 }
   };
 
   /* ---------------- 战术卡（开局三选一，不占手牌，每局可发动一次） ----------------

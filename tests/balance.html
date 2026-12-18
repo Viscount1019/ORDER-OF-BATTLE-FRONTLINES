@@ -2,15 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>战斗序列：战线 · 十阵营 360 场胜率与规则自动测试</title>
+<title>战斗序列：战线 · 十阵营 900 场胜率与规则自动测试</title>
 <style>
   body { background: #101512; color: #eee8da; font: 13px/1.6 Consolas, monospace; padding: 20px; }
   pre { background: #18201b; border: 1px solid #334239; padding: 14px; border-radius: 8px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
-<h2>战斗序列：战线 · 十阵营 360 场胜率与规则验证报告</h2>
-<pre id="out">正在运行测试与 360 场十阵营 AI 自动对战模拟，请稍候...</pre>
+<h2>战斗序列：战线 · 十阵营 900 场胜率与规则验证报告</h2>
+<pre id="out">正在运行测试与 900 场十阵营 AI 自动对战模拟，请稍候...</pre>
 <script src="../js/data.js"></script>
 <script src="../js/engine.js"></script>
 <script src="../js/ai.js"></script>
@@ -211,8 +211,8 @@
 
   log('规则验证结果: ' + pass + ' 通过 / ' + fail + ' 失败\n');
 
-  // 2. 十阵营 360 场 AI 自动对战平衡统计（90 组有序对阵 × 每组 4 场）
-  log('=== 2. 十阵营 360 场 AI 自动对战胜率统计（老兵难度） ===');
+  // 2. 十阵营 900 场 AI 自动对战平衡统计（90 组有序对阵 × 每组 10 场）
+  log('=== 2. 十阵营 900 场 AI 自动对战胜率统计（老兵难度） ===');
   const factions = D.FACTION_ORDER;
   const byFac = {};
   const matrix = {};
@@ -236,7 +236,7 @@
   }
 
   let total = 0, errors = 0, firstErr = '', turnSum = 0, drawCount = 0;
-  const GAMES_PER_PAIR = 4;
+  const GAMES_PER_PAIR = 10;
   const t0 = performance.now();
 
   for (let i = 0; i < factions.length; i++) {

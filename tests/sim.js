@@ -82,8 +82,8 @@ function playGame(f1, f2, seed, diff) {
 
 function main() {
   const diff = process.argv[2] || 'normal';
-  // 10 阵营两两对阵共 90 组，每组 4 局 = 360 场；可用第二个参数覆盖每组局数
-  const gamesPer = +(process.argv[3] || 4);
+  // 10 阵营两两对阵共 90 组，每组 10 局 = 900 场；可用第二个参数覆盖每组局数
+  const gamesPer = +(process.argv[3] || 10);
   let total = 0, wins = { player: 0, enemy: 0, draw: 0, none: 0 };
   let turns = 0, errors = 0;
   let attacks = 0, deploys = 0, hpSum = 0;
@@ -121,7 +121,7 @@ function main() {
       }
     }
   }
-  console.log('对局数:', total, total === 360 ? '（标准 360 场）' : '', ' 用时:', ((Date.now() - t0) / 1000).toFixed(1) + 's');
+  console.log('对局数:', total, total === 900 ? '（正式版标准 900 场）' : '', ' 用时:', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   console.log('平均回合:', (turns / total).toFixed(1), '（约', (turns / total / 2).toFixed(1), '轮）',
     ' 平均部署:', (deploys / total).toFixed(1), ' 平均攻击:', (attacks / total).toFixed(1),
     ' 残血合计:', (hpSum / total).toFixed(1));

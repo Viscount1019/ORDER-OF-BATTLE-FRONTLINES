@@ -460,6 +460,57 @@
     }
   };
 
+  /* ---------------- 勋章墙记录（新手教程 / 历史战役主目标 / 额外功勋） ---------------- */
+  const MEDALS = {
+    key: 'sf_medals_v1',
+    load() {
+      let data = {};
+      try { data = JSON.parse(localStorage.getItem(this.key) || '{}') || {}; } catch (e) { data = {}; }
+      data.tutorial = !!data.tutorial;
+      data.campaigns = data.campaigns && typeof data.campaigns === 'object' ? data.campaigns : {};
+      // 从旧版新手教程完成偏好迁移一次
+      if (!data.tutorial) {
+        const p = PREFS.load();
+        if (p.tutorialCompleted) data.tutorial = true;
+      }
+      return data;
+    },
+    save(data) {
+      try { localStorage.setItem(this.key, JSON.stringify(data)); } catch (e) { }
+    },
+    awardTutorial() {
+      const data = this.load();
+      if (data.tutorial) return false;
+      data.tutorial = true;
+      this.save(data);
+      return true;
+    },
+    recordCampaign(id, primary, bonus) {
+      if (!id) return 0;
+      const data = this.load();
+      const rec = data.campaigns[id] || { primary: false, bonus: false };
+      let gained = 0;
+      if (primary && !rec.primary) { rec.primary = true; gained += 1; }
+      if (bonus && !rec.bonus) { rec.bonus = true; gained += 2; }
+      data.campaigns[id] = rec;
+      this.save(data);
+      return gained;
+    },
+    earnedCount() {
+      const data = this.load();
+      let n = data.tutorial ? 1 : 0;
+      CAMPAIGNS.forEach(c => {
+        const rec = data.campaigns[c.id] || {};
+        if (rec.primary) n += 1;
+        if (rec.bonus) n += 2;
+      });
+      return n;
+    },
+    totalCount() {
+      return 1 + CAMPAIGNS.length * 3;
+    }
+  };
+
   /* ---------------- 阵营士兵多语种配音（缺失语音包时平滑回退步话机电码） ---------------- */
   const VOICE = {
     enabled: true,
@@ -598,6 +649,75 @@
       else this.stop();
     }
   };
+  /* ---------------- 开场轮播与开场音乐 ---------------- */
+  const FACTION_EN = {
+    eagle: 'GERMANY', italy: 'ITALY', sakura: 'JAPAN', romania: 'ROMANIA', finland: 'FINLAND',
+    dragon: 'CHINA', white_eagle: 'UNITED STATES', bear: 'SOVIET UNION', lion: 'UNITED KINGDOM', france: 'FRANCE'
+  };
+  const SPLASH_BACKGROUNDS = {
+    eagle: 'assets/bg/eagle.jpg', italy: 'assets/bg/italy.png', sakura: 'assets/bg/sakura.jpg',
+    romania: 'assets/bg/romania.png', finland: 'assets/bg/finland.png', dragon: 'assets/bg/dragon.jpg',
+    white_eagle: 'assets/bg/white_eagle.jpg', bear: 'assets/bg/bear.jpg', lion: 'assets/bg/lion.jpg',
+    france: 'assets/bg/france.jpg'
+  };
+  const SPLASH_BGM = {
+    audio: null,
+    playing: false,
+    volume: 0.5,
+    start() {
+      this.stop();
+      try {
+        const a = new Audio(BGM.files.italy);
+        a.loop = true;
+        a.volume = this.volume * 0.85;
+        this.audio = a;
+        const p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { this.playing = true; updateSplashMusicButton(); })
+            .catch(() => { this.playing = false; updateSplashMusicButton(); });
+        } else {
+          this.playing = true;
+          updateSplashMusicButton();
+        }
+      } catch (e) {
+        this.playing = false;
+        updateSplashMusicButton();
+      }
+    },
+    toggle() {
+      if (!this.audio) { this.start(); return; }
+      if (this.audio.paused) {
+        const p = this.audio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => { });
+      } else {
+        this.audio.pause();
+      }
+      this.playing = !this.audio.paused;
+      updateSplashMusicButton();
+    },
+    setVolume(v) {
+      this.volume = Math.max(0, Math.min(1, v));
+      if (this.audio) this.audio.volume = this.volume * 0.85;
+    },
+    stop() {
+      if (this.audio) {
+        try { this.audio.pause(); this.audio.currentTime = 0; } catch (e) { }
+        this.audio = null;
+      }
+      this.playing = false;
+      updateSplashMusicButton();
+    }
+  };
+  function updateSplashMusicButton() {
+    const btn = $('btnSplashMusic');
+    if (btn) {
+      btn.textContent = SPLASH_BGM.playing ? '❚❚' : '▶';
+      btn.title = SPLASH_BGM.playing ? '暂停开场音乐' : '播放开场音乐';
+    }
+    const vol = $('splashMusicVol');
+    if (vol) vol.value = Math.round(SPLASH_BGM.volume * 100);
+  }
+
   let lastActiveId = null;
   function flashTurn() {
     if (!UI.game) return;
@@ -624,19 +744,20 @@
     aiBusy: false,
     aiDelay: 2000,
     speedIdx: 0,
+    topbarScaleIdx: 1,
     spaceHeld: false,
     logOpen: true,
-    touchMode: false,
     discardMode: false,
-    pendingAttack: null,
     autoMode: false,
     forceFirstSide: null,
     hintTimer: 0,
     targets: { deploy: new Set(), moves: new Set(), attacks: new Set(), swaps: new Map(), hq: false },
     pendingTargets: new Set(),
     engineerSubOpt: null,
-    tutStats: { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0, preview: 0, undo: 0, tactic: 0, discard: 0, strive: 0, reload: 0, atgun: 0 },
+    tutStats: { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0, undo: 0, tactic: 0, discard: 0, strive: 0, reload: 0, atgun: 0 },
     tutCleared: false,
+    intelCollapsed: false,
+    splashActive: false,
     activeCampaign: null,
     rects: {},
     lastRender: 0
@@ -644,6 +765,8 @@
   window.UI = UI;
   UI.I18N = I18N;
   UI.BGM = BGM;
+  UI.SPLASH_BGM = SPLASH_BGM;
+  UI.MEDALS = MEDALS;
   UI.render = render;
   UI.setSel = setSel;
 
@@ -652,10 +775,131 @@
     { label: '1.2s', delay: 1200 },
     { label: '0.4s', delay: 400 }
   ];
+  const TOPBAR_SCALES = [0.9, 1, 1.1];
 
-  function detectTouchMode() {
-    UI.touchMode = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-      (navigator.maxTouchPoints || 0) > 0;
+  function applyTopbarScale() {
+    const scale = TOPBAR_SCALES[UI.topbarScaleIdx] || 1;
+    const game = $('game');
+    if (game) game.style.setProperty('--tb-scale', scale);
+    const btn = $('btnTopFont');
+    if (btn) {
+      btn.textContent = 'A';
+      btn.title = '顶部字号：' + Math.round(scale * 100) + '%（点击切换 90% / 100% / 110%）';
+    }
+  }
+
+  /* 开始界面：十阵营轮播 + 意大利开场音乐 + 任意键 / 点击进入 */
+  function initSplash() {
+    const el = $('splash');
+    if (!el) return;
+    const q = new URLSearchParams(location.search);
+    const resEl = $('splashResolution');
+    const slidesBox = $('splashSlides');
+    const tagEl = $('splashFactionTag');
+    const factionOrder = D.FACTION_ORDER.slice();
+    let dismissed = false;
+    let hideTimer = null;
+    let carouselTimer = null;
+    let slideIndex = Math.max(0, factionOrder.indexOf('italy'));
+
+    if (slidesBox && !slidesBox.children.length) {
+      slidesBox.innerHTML = factionOrder.map(id =>
+        `<div class="splash-slide" data-splash-faction="${id}" style="background-image:url('${SPLASH_BACKGROUNDS[id] || SPLASH_BACKGROUNDS.italy}')"></div>`
+      ).join('');
+    }
+    const slideEls = slidesBox ? Array.from(slidesBox.querySelectorAll('.splash-slide')) : [];
+
+    const updateResolution = () => {
+      if (!resEl) return;
+      resEl.textContent = '当前屏幕 ' + (screen.width || '—') + ' × ' + (screen.height || '—') +
+        ' · 窗口 ' + innerWidth + ' × ' + innerHeight;
+    };
+    const setSlide = index => {
+      if (!factionOrder.length) return;
+      slideIndex = ((index % factionOrder.length) + factionOrder.length) % factionOrder.length;
+      slideEls.forEach((node, i) => node.classList.toggle('active', i === slideIndex));
+      if (tagEl) tagEl.textContent = (FACTION_EN[factionOrder[slideIndex]] || factionOrder[slideIndex].toUpperCase()) + ' · 1939—1945';
+    };
+    const startCarousel = () => {
+      clearInterval(carouselTimer);
+      carouselTimer = setInterval(() => setSlide(slideIndex + 1), 5000);
+    };
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      clearInterval(carouselTimer);
+      clearTimeout(hideTimer);
+      document.removeEventListener('keydown', onKey, true);
+      el.removeEventListener('pointerdown', onPointer);
+      el.classList.add('splash-out');
+      hideTimer = setTimeout(() => el.classList.add('hidden'), 380);
+      UI.splashActive = false;
+      SPLASH_BGM.stop();
+      if (BGM && BGM.startMenu) BGM.startMenu();
+    };
+    const onKey = e => {
+      if (e.repeat) return;
+      if (e.target && e.target.closest && e.target.closest('.splash-music')) return;
+      dismiss();
+    };
+    const onPointer = e => {
+      if (e.target && e.target.closest && e.target.closest('.splash-music')) return;
+      dismiss();
+    };
+    const show = () => {
+      if (!el) return;
+      dismissed = false;
+      clearTimeout(hideTimer);
+      UI.splashActive = true;
+      el.classList.remove('hidden', 'splash-out');
+      setSlide(slideIndex);
+      startCarousel();
+      document.addEventListener('keydown', onKey, true);
+      el.addEventListener('pointerdown', onPointer);
+      updateSplashMusicButton();
+      if (BGM && BGM.stop) BGM.stop();
+      SPLASH_BGM.start();
+    };
+
+    updateResolution();
+    window.addEventListener('resize', updateResolution);
+    UI.dismissSplash = dismiss;
+    UI.showSplash = show;
+
+    const musicBtn = $('btnSplashMusic');
+    if (musicBtn) {
+      musicBtn.addEventListener('pointerdown', e => e.stopPropagation());
+      musicBtn.addEventListener('click', e => { e.stopPropagation(); SPLASH_BGM.toggle(); });
+    }
+    const musicVol = $('splashMusicVol');
+    if (musicVol) {
+      musicVol.addEventListener('pointerdown', e => e.stopPropagation());
+      musicVol.addEventListener('input', () => SPLASH_BGM.setVolume(Number(musicVol.value) / 100));
+    }
+    const musicPanel = $('splashMusic');
+    if (musicPanel) musicPanel.addEventListener('pointerdown', e => e.stopPropagation());
+    updateSplashMusicButton();
+
+    if (q.get('auto') || q.get('nosplash') === '1') {
+      dismissed = true;
+      el.classList.add('hidden');
+      UI.splashActive = false;
+      return;
+    }
+    show();
+  }
+
+  function applyIntelCollapse() {
+    const game = $('game');
+    const side = $('sideIntel');
+    const btn = $('btnIntelToggle');
+    if (game) game.classList.toggle('intel-collapsed', UI.intelCollapsed);
+    if (side) side.classList.toggle('is-collapsed', UI.intelCollapsed);
+    if (btn) {
+      btn.textContent = UI.intelCollapsed ? '▶' : '◀';
+      btn.title = UI.intelCollapsed ? '展开左侧信息框' : '收起左侧信息框';
+    }
+    requestAnimationFrame(updateBoardCell);
   }
 
   function sleep(ms) {
@@ -701,9 +945,16 @@
       const b = $('btnVoice'); if (b) b.classList.add('off');
     }
     if (typeof p.speedIdx === 'number' && SPEED_PRESETS[p.speedIdx]) UI.speedIdx = p.speedIdx;
+    if (typeof p.topbarScaleIdx === 'number' && TOPBAR_SCALES[p.topbarScaleIdx]) UI.topbarScaleIdx = p.topbarScaleIdx;
     applySpeedLabel();
+    applyTopbarScale();
     I18N.apply(p.lang === 'zh-TW' ? 'zh-TW' : 'zh-CN');
-    BGM.startMenu();
+    if (UI.splashActive) {
+      SPLASH_BGM.setVolume(BGM.volume);
+      updateSplashMusicButton();
+    } else {
+      BGM.startMenu();
+    }
   }
 
   /* ============================================================
@@ -982,6 +1233,10 @@
     if (campStart) campStart.addEventListener('click', startSelectedCampaign);
     const statsBtn = $('btnStats');
     if (statsBtn) statsBtn.addEventListener('click', openStatsModal);
+    const titleBtn = $('btnTitlePage');
+    if (titleBtn) titleBtn.addEventListener('click', () => {
+      if (UI.showSplash) UI.showSplash();
+    });
     const enemySel = $('enemySelect');
     if (enemySel) enemySel.addEventListener('change', () => { UI.enemyPick = enemySel.value; });
     document.querySelectorAll('#langGroup [data-lang]').forEach(btn => {
@@ -1543,7 +1798,7 @@
         <tr><th>国家</th><th>总场次</th><th>胜场</th><th>胜率</th><th>最快胜利</th><th>最高单局研发</th></tr>
         ${rows}
       </table>`,
-      foot: '<button class="btn danger" data-reset="1">清空战绩</button><button class="btn" data-close="1">关闭</button>',
+      foot: '<button class="btn danger" data-reset="1">清空战绩</button><button class="btn ghost" data-medals="1">勋章墙</button><button class="btn" data-close="1">关闭</button>',
       wide: true,
       closable: true,
       onFootClick: (e, close) => {
@@ -1553,8 +1808,57 @@
           openStatsModal();
           return;
         }
+        if (e.target.closest('[data-medals]')) { close(); openMedalWall(); return; }
         if (e.target.closest('[data-close]')) close();
       }
+    });
+  }
+
+  function openMedalWall() {
+    const data = MEDALS.load();
+    const tutorial = !!data.tutorial;
+    const total = MEDALS.totalCount();
+    const earned = MEDALS.earnedCount();
+    const cards = CAMPAIGNS.map(c => {
+      const f = D.FACTIONS[c.playerFaction] || {};
+      const rec = data.campaigns[c.id] || {};
+      const count = (rec.primary ? 1 : 0) + (rec.bonus ? 2 : 0);
+      return `<div class="medal-card ${count ? 'earned' : 'locked'}" style="--mc:${f.accent || '#cfa556'}">
+        <div class="medal-card-head">
+          <div class="medal-icon">${count ? '🎖' : '☆'}</div>
+          <div class="medal-card-title"><b>${c.title}</b><span>${c.era} · ${f.name || ''}</span></div>
+          <strong class="medal-count">${count}/3</strong>
+        </div>
+        <div class="medal-tasks">
+          <span class="${rec.primary ? 'done' : ''}">${rec.primary ? '✓' : '○'} 主胜利条件 <em>+1</em></span>
+          <span class="${rec.bonus ? 'done' : ''}">${rec.bonus ? '✓' : '○'} 额外功勋目标 <em>+2</em></span>
+        </div>
+        <div class="medal-desc">${c.bonus && c.bonus[0] ? c.bonus[0].label.replace(/^额外：/, '') : '无额外功勋目标'}</div>
+      </div>`;
+    }).join('');
+    openModal({
+      title: '勋 章 墙 · MEDAL WALL',
+      body: `<div class="medal-summary">
+          <div><b>${earned}</b><span> / ${total} 枚勋章</span></div>
+          <em>新手教程 +1 · 历史战役主胜利条件 +1 · 额外功勋目标 +2</em>
+        </div>
+        <div class="medal-legend">完成新手教程获得 1 枚；历史战役主胜利条件获得 1 枚；完成额外功勋目标获得 2 枚。勋章记录会保存在本地。</div>
+        <div class="medal-grid">
+          <div class="medal-card tutorial ${tutorial ? 'earned' : 'locked'}" style="--mc:#e5c378">
+            <div class="medal-card-head">
+              <div class="medal-icon">${tutorial ? '🎖' : '☆'}</div>
+              <div class="medal-card-title"><b>指挥官训练</b><span>新手教程 · 12 课</span></div>
+              <strong class="medal-count">${tutorial ? '1/1' : '0/1'}</strong>
+            </div>
+            <div class="medal-tasks"><span class="${tutorial ? 'done' : ''}">${tutorial ? '✓' : '○'} 完成全部教程课程 <em>+1</em></span></div>
+            <div class="medal-desc">完成十二课实战教程后获得战术指挥官通关勋章。</div>
+          </div>
+          ${cards}
+        </div>`,
+      foot: '<button class="btn" data-close="1">关闭</button>',
+      wide: true,
+      closable: true,
+      onFootClick: (e, close) => { if (e.target.closest('[data-close]')) close(); }
     });
   }
 
@@ -1615,13 +1919,16 @@
     UI.sel = null;
     UI.aiBusy = false;
     UI.discardMode = false;
-    UI.pendingAttack = null;
     lastActiveId = null;
     $('menu').classList.add('hidden');
     const campaignPageEl = $('campaignPage');
     if (campaignPageEl) campaignPageEl.classList.add('hidden');
     $('game').classList.remove('hidden');
     $('game').setAttribute('data-player-faction', UI.faction);
+    // 进入牌局时默认尝试全屏（浏览器要求由点击/按键手势触发）
+    if (window.GameFullscreen && window.GameFullscreen.enter) {
+      try { window.GameFullscreen.enter(); } catch (e) { /* 浏览器拒绝时不阻断开局 */ }
+    }
     $('playerName').textContent = D.FACTIONS[UI.faction].name + ' · 你';
     $('enemyName').textContent = D.FACTIONS[enemyFaction].name + ' · 敌方';
     $('playerFlag').innerHTML = factionEmblem(UI.faction);
@@ -1634,15 +1941,10 @@
     $('logList').innerHTML = '';
     UI.tutorialMode = false;
     UI.discardMode = false;
-    UI.pendingAttack = null;
     const tb = $('tutorialBar');
     if (tb) tb.classList.add('hidden');
     const campBar = $('campaignBar');
     if (campBar) campBar.classList.add('hidden');
-    const sb = $('sidebar');
-    if (sb) sb.classList.remove('mobile-open');
-    const sbBtn = $('btnSidebar');
-    if (sbBtn) sbBtn.textContent = '档案';
     BGM.startBattle(UI.faction);
     renderCampaignBar();
     render();
@@ -2027,7 +2329,6 @@
         ${(u.tags || []).indexOf('ambush') >= 0 ? '<div class="ambush-badge" title="伏击：敌方攻击时先手反击，击杀则攻击无效">伏</div>' : ''}
         <div class="c-name">${u.name || ''}</div>
         <div class="c-art">${unitArt(u)}</div>
-        <div class="c-tags">${tags}</div>
         <div class="c-atk-corner${u.atkZeroBy ? ' atk-zero' : ''}" title="攻击力 ATK">${atkDisp}</div>
         <div class="c-def-corner${u.def < u.maxDef ? ' damaged' : ''}" title="防御力 DEF">${u.def}</div>
         <div class="c-hp"><i class="${defPct <= 40 ? 'low' : ''}" style="width:${defPct}%"></i></div>
@@ -2141,6 +2442,26 @@
   }
 
   const COL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+  /* 按可用高度/宽度计算战场正方形格尺寸，保证六列格子紧密相邻 */
+  function updateBoardCell() {
+    const game = $('game');
+    const board = $('enemyBoard');
+    if (!game || !board || !board.clientWidth) return;
+    const labelW = 72, lineGap = 10, cellGap = 2;
+    const availW = board.clientWidth - labelW - lineGap;
+    // 1080p 宽屏下限制陆军格最大值，避免单位格过大；总部格随之放大。
+    const hqCell = Math.max(52, Math.min(84, Math.floor((availW - 16) / 9)));
+    const hqRow = hqCell + 6;
+    const availH = board.clientHeight - 42 - hqRow - 18; // 海军线 + 总部线 + 3 处行距
+    const byW = Math.floor((availW - cellGap * 5) / 6);
+    const byH = Math.floor(availH / 2);
+    const cell = Math.max(44, Math.min(112, byW, byH));
+    game.style.setProperty('--ground-cell', cell + 'px');
+    game.style.setProperty('--hq-cell', hqCell + 'px');
+    game.style.setProperty('--hq-row', hqRow + 'px');
+  }
+
   function renderBoards() {
     // 敌方：自上而下 海军线 / 总部线 / 预备线 / 前线
     $('enemyBoard').innerHTML = ['navy', 'hq', 'reserve', 'front'].map(r => lineHTML('enemy', r)).join('');
@@ -2153,6 +2474,7 @@
       for (let i = 0; i < Engine.COLS; i++) colsHTML += `<span class="col-badge">COL ${COL_LETTERS[i]}</span>`;
       cl.innerHTML = `<div class="cl-tag">交火线</div><div class="cl-cols">${colsHTML}${trapStripHTML()}</div>`;
     }
+    requestAnimationFrame(updateBoardCell);
   }
 
   /* ============================================================
@@ -2292,13 +2614,12 @@
     if (!box || !g) return;
 
     let u = overrideUnit || null;
-    let isSelectedPlayerUnit = false;
     let tagText = label || '待命';
 
     if (!u && UI.sel) {
       if (UI.sel.kind === 'unit') {
         u = g.findUnit('player', UI.sel.uid);
-        if (u) { isSelectedPlayerUnit = true; tagText = '已选中单位'; }
+        if (u) tagText = '已选中单位';
       } else if (UI.sel.kind === 'hand') {
         u = g.S('player').hand.find(c => c.uid === UI.sel.uid);
         if (u) tagText = '已选中手牌';
@@ -2307,14 +2628,13 @@
 
     if (tagEl) tagEl.textContent = tagText;
     if (!u) {
-      box.innerHTML = '<div class="insp-empty">悬停或点击任意卡牌/单位<br>查看完整属性、词条与主动技能</div>';
+      box.innerHTML = '<div class="insp-empty">悬停或点击任意卡牌/单位<br>查看完整属性、词条与技能说明</div>';
       return;
     }
 
     const fac = D.FACTIONS[u.faction || (u.side ? g.S(u.side).faction : 'eagle')] || {};
     const cat = D.CATS[u.cat] || { name: '', color: '#cfa556' };
     const posStr = u.pos ? (ROW_CN[u.pos.row] + ' · COL ' + (COL_LETTERS[u.pos.idx] || (u.pos.idx + 1))) : '手牌';
-    const abilities = isSelectedPlayerUnit ? g.abilitiesOf(u) : [];
     const fuelNow = u.side ? g.fuelCost(u.side, u) : (u.fuel || 0);
     const statusParts = [];
     if (u.isResearch) statusParts.push('阵营研发专属');
@@ -2349,15 +2669,43 @@
       </div>
       ${statusParts.length ? `<div class="insp-kw-item" style="border-left-color:#e85d54"><b>状态</b>${KW(statusParts.join(' · '))}</div>` : ''}
       ${u.desc ? `<div class="insp-kw-item"><b>效果</b>${KW(u.desc)}</div>` : ''}
-      <div class="insp-kws">${kws || (u.desc ? '' : '<div class="insp-kw-item">无特殊词条</div>')}</div>
-      ${abilities.length ? `<div class="insp-actions">${abilities.map(ab => {
-        const can = g.canUseAbility('player', u, ab.id);
-        return `<button class="btn primary" data-act="ability" data-ab="${ab.id}" ${can ? '' : 'disabled'}>【${ab.name}】(${ab.cost}F)</button>`;
-      }).join('')}</div>` : ''}`;
+      <div class="insp-kws">${kws || (u.desc ? '' : '<div class="insp-kw-item">无特殊词条</div>')}</div>`;
+  }
 
-    box.querySelectorAll('[data-act="ability"]').forEach(btn => {
-      btn.addEventListener('click', () => doAbility(u.uid, btn.dataset.ab));
-    });
+  /* ============================================================
+   *  左侧技能操作悬浮框（仅显示当前选中我方单位的主动技能）
+   * ============================================================ */
+  function renderSkillActions() {
+    const box = $('skillActions');
+    const list = $('skillButtons');
+    const nameEl = $('skillUnit');
+    if (!box || !list) return;
+    const g = UI.game;
+    let u = null;
+    if (g && UI.sel && UI.sel.kind === 'unit') u = g.findUnit('player', UI.sel.uid);
+    const abilities = u && !g.state.over ? g.abilitiesOf(u) : [];
+    if (!abilities.length) {
+      box.classList.add('hidden');
+      list.innerHTML = '';
+      if (nameEl) nameEl.textContent = '';
+      return;
+    }
+    box.classList.remove('hidden');
+    if (nameEl) nameEl.textContent = u.name || '';
+    list.innerHTML = abilities.map(ab => {
+      const can = g.canUseAbility('player', u, ab.id);
+      let why = ab.desc || '';
+      if (!can) {
+        if (!u.ready || u.acted) why = '该单位本回合已行动完毕';
+        else if (u.moved) why = '换位后无法使用技能';
+        else if (u.suppressed) why = '该单位被【压制】，无法使用技能';
+        else if (u.reloading) why = '该单位正在【装弹】，无法使用技能';
+        else why = '当前经费不足，或技能暂时不可用';
+      }
+      return `<button class="btn tiny ba-btn sa-btn" data-skill="${ab.id}" data-unit="${u.uid}" title="${why}" ${can ? '' : 'disabled'}>
+        【${ab.name}】<small>${ab.cost}F</small>
+      </button>`;
+    }).join('');
   }
 
   function updateLog() {
@@ -2473,6 +2821,7 @@
     renderCampaignBar();
     updateHUD();
     renderInspector();
+    renderSkillActions();
     updateLog();
     $('logList').scrollTop = $('logList').scrollHeight;
     flashTurn();
@@ -2696,7 +3045,6 @@
     const label = g.undoLabel();
     closeModal();
     UI.discardMode = false;
-    UI.pendingAttack = null;
     UI.sel = null;
     try { g.undoLast(); } catch (e) { toast(e.message, true); return; }
     noteTutorialEvents(g.state.events.slice());
@@ -3036,59 +3384,9 @@
     box.style.top = top + 'px';
   }
 
-  /** 手机端攻击前预判：先展示伤害/反击/风险，确认后才执行攻击 */
-  function openAttackConfirm(a, target) {
-    const g = UI.game;
-    if (!a || !target) return;
-    const pv = g.previewAttack('player', a, target);
-    if (!pv) { showHint('无法预判该目标'); return; }
-    UI.pendingAttack = { unitUid: a.uid, target: { kind: target.kind, uid: target.uid } };
-    if (UI.tutorialMode) UI.tutStats.preview++;
-    const targetName = target.kind === 'hq' ? '敌方总部' : (g.findUnit('enemy', target.uid) || {}).name || '目标';
-    const targetStats = target.kind === 'hq'
-      ? `耐久 ${Math.max(0, g.S('enemy').hp)}/${g.S('enemy').maxHp}`
-      : (() => {
-        const d = g.findUnit('enemy', target.uid);
-        if (!d) return '';
-        return `攻 ${d.atk} · 防 ${d.def}/${d.maxDef} · ${ROW_CN[d.pos.row]}`;
-      })();
-    const pills = previewPillsHTML(pv);
-    openModal({
-      title: '攻 击 预 判',
-      body: `<div class="attack-confirm">
-        <div class="ac-side ac-attacker"><span>我方</span><b>${a.name}</b><em>攻 ${g.attackPower(a, null)} · 油费 ${g.fuelCost('player', a)}</em></div>
-        <div class="ac-arrow">➜</div>
-        <div class="ac-side ac-target"><span>目标</span><b>${targetName}</b><em>${targetStats}</em></div>
-      </div>
-      <div class="cp-row attack-confirm-pills">${pills}</div>
-      <div class="attack-confirm-note">以上为按当前结算顺序的预估；游击闪避与 50% 同归于尽仍存在随机结果。</div>`,
-      foot: '<button class="btn" data-close="1">取消</button><button class="btn primary" data-confirm-attack="1">确认攻击</button>',
-      wide: false,
-      closable: true,
-      onSkip: () => { UI.pendingAttack = null; },
-      onFootClick: (e, close) => {
-        if (e.target.closest('[data-close]')) { close(); UI.pendingAttack = null; return; }
-        if (e.target.closest('[data-confirm-attack]')) {
-          const pa = UI.pendingAttack;
-          close();
-          UI.pendingAttack = null;
-          if (!pa) return;
-          if (pa.target.kind === 'hq') doAttack(pa.unitUid, { kind: 'hq' });
-          else doAttack(pa.unitUid, { kind: 'unit', uid: pa.target.uid });
-        }
-      }
-    });
-    checkTutorialProgress();
-  }
-
   function requestAttack(unitUid, target) {
     const g = UI.game;
-    const a = g.findUnit('player', unitUid);
-    if (!a) return;
-    if (UI.touchMode) {
-      openAttackConfirm(a, target);
-      return;
-    }
+    if (!g.findUnit('player', unitUid)) return;
     doAttack(unitUid, target);
   }
 
@@ -3587,7 +3885,20 @@
     const draw = g.state.winner === 'draw';
     if (won) SFX.win(); else if (!draw) SFX.lose();
     const P = g.S('player'), E = g.S('enemy');
-    if (!UI.tutorialMode) STATS.record(P.faction, won, Math.ceil(g.state.turn / 2), P.researched, draw);
+    let medalGain = 0;
+    if (!UI.tutorialMode) {
+      STATS.record(P.faction, won, Math.ceil(g.state.turn / 2), P.researched, draw);
+      const camp = UI.activeCampaign;
+      if (camp) {
+        const mains = campaignObjectiveStates(camp, g);
+        const bonusStates = camp.bonus && camp.bonus.length
+          ? campaignObjectiveStates({ objectives: camp.bonus }, g)
+          : [];
+        const primaryDone = mains.length > 0 && mains.every(x => x.done);
+        const bonusDone = bonusStates.length > 0 && bonusStates.every(x => x.done);
+        medalGain = MEDALS.recordCampaign(camp.id, primaryDone, bonusDone);
+      }
+    }
     const body = `
       <div class="result-emblem">${draw ? '⚖' : won ? '★' : '✖'}</div>
       <div class="result-title ${won ? 'win' : 'lose'}">${draw ? '平 局' : won ? '胜 利' : '失 败'}</div>
@@ -3597,7 +3908,9 @@
         <div><b>${Math.max(0, P.hp)}</b><span>我方总部</span></div>
         <div><b>${Math.max(0, E.hp)}</b><span>敌方总部</span></div>
       </div>
+      ${medalGain ? `<div class="result-medal">🎖 获得勋章 +${medalGain}</div>` : ''}
       <div class="result-sub" style="margin-top:16px">${D.FACTIONS[P.faction].name} 对阵 ${D.FACTIONS[E.faction].name}</div>`;
+
     openModal({
       title: draw ? '战局结束' : won ? '战斗胜利' : '战斗失败',
       body,
@@ -3621,10 +3934,6 @@
     if (tb) tb.classList.add('hidden');
     const campBar = $('campaignBar');
     if (campBar) campBar.classList.add('hidden');
-    const sb = $('sidebar');
-    if (sb) sb.classList.remove('mobile-open');
-    const sbBtn = $('btnSidebar');
-    if (sbBtn) sbBtn.textContent = '档案';
     $('game').classList.add('hidden');
     const campaignPageEl = $('campaignPage');
     if (campaignPageEl) campaignPageEl.classList.add('hidden');
@@ -3650,11 +3959,11 @@
       }
     },
     {
-      title: '随机先后手、攻击预判与撤销',
+      title: '随机先后手、战前预判与撤销',
       body: `每局开始<b>随机决定先后手</b>；后手方在首个己方回合获得 <b>+2F</b> 并额外抽 <b>1 张特色牌</b>。<br>
-        手机端点按可攻击的敌方单位时，会先弹出<b>攻击预判</b>，显示预计伤害、反击、伏击、重甲减伤与阵亡风险；确认后才会攻击。<br>
+        悬停可攻击的敌方单位时会显示<b>战前预判</b>浮条，列出预计伤害、反击、伏击、重甲减伤与阵亡风险。<br>
         每次玩家行动都会记录最近一步；点击顶栏<b>撤销</b>或按 <b>Ctrl+Z</b> 可回退刚才的移动/换位/部署/攻击。
-        <div class="tut-try">实战演练：点选前线「掷弹兵」，再点按正前方敌军查看攻击预判后取消；随后把预备线的「III号坦克」移动到任意高亮格，点击顶栏「撤销」把它移回原位。</div>`,
+        <div class="tut-try">实战演练：点选前线「掷弹兵」，再悬停正前方敌军查看战前预判；随后把预备线的「III号坦克」移动到任意高亮格，点击顶栏「撤销」把它移回原位。</div>`,
       setup(g) {
         g.S('player').f = 12;
         const a = g.makeUnit('player', D.buildCard('eagle', 'rifle')); a.ready = true; g.placeUnit(a, 'player', 'front', 0);
@@ -3786,7 +4095,7 @@
     },
     {
       title: '海军线、制空封锁与炮击型海军',
-      body: `<b>海军线</b>独立于陆战：战场支援型发动即弃置并结束回合；<b>防空制空型</b>封锁敌方空军对地行动，被空军攻击时直接击落该空军；<b>炮击型海军</b>每个敌方回合开始对敌方全体单位造成 1 点伤害，只能由敌方炮击海军或空军消灭。<br>
+      body: `<b>海军线</b>独立于陆战：战场支援型发动后弃置，且<b>不结束回合</b>；<b>防空制空型</b>封锁敌方空军对地行动，被空军攻击时直接击落该空军；<b>炮击型海军</b>每个敌方回合开始对敌方全体单位造成 1 点伤害，只能由敌方炮击海军或空军消灭。<br>
         空军攻击海军时不受地面掩护影响；但攻击敌方总部线非战斗机单位时，会被敌方战斗机【护航】强制拦截。
         <div class="tut-try">实战演练：点选我方海军线「俾斯麦炮击舰」，查看其【炮击】【固定】词条与右侧战术档案；再点选总部线「Hs 129支援机」查看它对海军线的可攻击目标。</div>`,
       setup(g) {
@@ -3846,7 +4155,7 @@
     const s = UI.tutStats;
     const goals = [
       () => s.deployRifle >= 2 && s.swap >= 1,
-      () => s.undo >= 1 && (!UI.touchMode || s.preview >= 1),
+      () => s.undo >= 1,
       () => s.tactic >= 1 && s.discard >= 1,
       () => s.strive >= 1,
       () => s.snipe >= 1 && s.suppress >= 1,
@@ -3905,7 +4214,6 @@
     UI.aiBusy = false;
     UI.engineerSubOpt = null;
     UI.discardMode = false;
-    UI.pendingAttack = null;
     lastActiveId = 'player';
     UI.game.S('player').hand = [];
     UI.game.S('enemy').hand = [];
@@ -4028,8 +4336,8 @@
         <b>海军歼灭指令</b>：每 6 个己方回合（第 6、12、18…个己方回合）额外配发 <b>1 张</b>。<br>
         特色+研发手牌上限 <b>${Engine.HAND_MAX} 张</b>，手牌已满时抽牌自动弃置并扣减牌库；周期配发的海军歼灭指令则直接失效（不进入牌库）。<br>
         <b>手动弃牌</b>：仅在手牌已满时可用。点击顶栏「弃牌 +2F」进入弃牌模式，再点击一张特色/研发手牌弃置，立即获得 <b>2F</b>；填线步兵不能手动弃置。</p>
-        <h3>攻击预判、战术卡与将领卡</h3>
-        <p><b>攻击预判</b>：手机端点按可攻击目标时先弹出预判面板，列出预计伤害、重甲减伤、反击、伏击、拦截与阵亡风险；点击「确认攻击」后执行。<br>
+        <h3>战前预判、战术卡与将领卡</h3>
+        <p><b>战前预判</b>：悬停可攻击目标时显示浮条，列出预计伤害、重甲减伤、反击、伏击、拦截与阵亡风险；点击目标直接执行攻击。<br>
         <b>战术卡</b>：开局从本阵营 3 张战术卡中选择 1 张，不占手牌、无需费用，每局可发动 1 次，效果持续当前回合；点击战场左侧战术卡确认发动。<br>
         <b>将领卡</b>：开局另从本阵营 3 张将领卡中选择 1 张，效果<b>全局持续生效</b>，不占手牌、无需费用、不会被消耗。左侧情报栏同时公开对手已选择的战术卡与将领卡。</p>
         <h3>科技研发（P）</h3>
@@ -4169,7 +4477,7 @@
         </table>
         <h3>海军（海军线）</h3>
         <table><tr><th>类型</th><th>费用</th><th>效果</th></tr>
-          <tr><td><b>战场支援型</b></td><td>2—10F</td><td>一次性支援效果，发动后弃置并结束回合（歼灭指令、百团总攻除外）。</td></tr>
+          <tr><td><b>战场支援型</b></td><td>2—10F</td><td>一次性支援效果，发动后弃置，且不结束回合；玩家可以继续部署、行动或结束回合。</td></tr>
           <tr><td><b>防空制空型</b></td><td>4F</td><td>持续在场，封锁敌方空军对地行动；若被敌方空军攻击，直接消灭该空军。</td></tr>
           <tr><td><b>炮击型海军</b></td><td><b>8F</b></td><td>持续在场，每个敌方回合开始对敌方全体单位造成 1 点伤害；只能由敌方炮击型海军或空军消灭。</td></tr>
         </table>`;
@@ -4196,9 +4504,9 @@
         <p>每个单位每回合可移动一次、攻击一次；攻击后不能再移动。新部署单位当回合无法行动，除非拥有【机动】。<br>
         <b>换位操作</b>：同排左右相邻或同列前线/预备线相邻的两个友方非固定单位可互换位置，支付发起者油费并算作移动行动（换位后仅可攻击，被换位单位同样消耗移动机会）。<br>
         <b>突进</b>：己方前线单位在对应列敌方前线为空时可突入敌方前线，触发整线陷阱；突入敌方预备线的单位使战斗机/近距支援机可空袭敌方总部。</p>
-        <h3>装弹与攻击预判</h3>
+        <h3>装弹与战前预判</h3>
         <p>装甲、炮兵与全部空军行动或使用技能后立即进入【装弹】，下一个己方回合无法攻击（装甲仍可移动）；空军【装弹】期间无法【扫射】、无法触发【护航】。<br>
-        点击可攻击目标会显示<b>攻击预判</b>：预计伤害、重甲减伤、反击、伏击、拦截与阵亡风险；确认后执行。<br>
+        悬停可攻击目标会显示<b>战前预判</b>：预计伤害、重甲减伤、反击、伏击、拦截与阵亡风险；点击目标直接执行。<br>
         <b>撤销</b>：每次玩家行动都会记录最近一步，可用顶栏「撤销」或 <code>Ctrl+Z</code> 回退；结束回合后清空。</p>`;
     }
     if (tab === 'kw-unit') {
@@ -4270,8 +4578,8 @@
    *  尺寸自适应
    * ============================================================ */
   function resize() {
-    detectTouchMode();
     layoutHand();
+    updateBoardCell();
     drawPersistentFx();
     hideCombatPreview();
   }
@@ -4285,6 +4593,12 @@
     $('hand').addEventListener('click', onHandClick);
     $('btnEndTurn').addEventListener('click', endTurn);
     $('btnUndo').addEventListener('click', doUndo);
+    const skillPanel = $('skillActions');
+    if (skillPanel) skillPanel.addEventListener('click', e => {
+      const btn = e.target.closest('[data-skill]');
+      if (!btn || btn.disabled) return;
+      doAbility(+btn.dataset.unit, btn.dataset.skill);
+    });
     const discardBtn = $('btnDiscard');
     if (discardBtn) discardBtn.addEventListener('click', () => {
       const g = UI.game;
@@ -4314,12 +4628,6 @@
     const skipBtn = $('btnTargetSkip');
     if (skipBtn) skipBtn.addEventListener('click', () => { UI.engineerSubOpt = null; doChoose('skip'); });
     $('btnRules').addEventListener('click', () => openRules());
-    const sidebarBtn = $('btnSidebar');
-    if (sidebarBtn) sidebarBtn.addEventListener('click', () => {
-      const sb = $('sidebar');
-      const open = sb.classList.toggle('mobile-open');
-      sidebarBtn.textContent = open ? '收起' : '档案';
-    });
     $('btnQuit').addEventListener('click', () => {
       if (!UI.game) return;
       openModal({
@@ -4337,6 +4645,19 @@
       UI.speedIdx = (UI.speedIdx + 1) % SPEED_PRESETS.length;
       applySpeedLabel();
       PREFS.save({ speedIdx: UI.speedIdx });
+    });
+    const topFontBtn = $('btnTopFont');
+    if (topFontBtn) topFontBtn.addEventListener('click', () => {
+      UI.topbarScaleIdx = (UI.topbarScaleIdx + 1) % TOPBAR_SCALES.length;
+      applyTopbarScale();
+      PREFS.save({ topbarScaleIdx: UI.topbarScaleIdx });
+    });
+    const intelToggle = $('btnIntelToggle');
+    if (intelToggle) intelToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      UI.intelCollapsed = !UI.intelCollapsed;
+      applyIntelCollapse();
     });
     $('btnBgm').addEventListener('click', () => { BGM.toggle(); PREFS.save({ bgmEnabled: BGM.enabled }); });
     const menuBgmBtn = $('btnMenuBgm');
@@ -4379,7 +4700,8 @@
       if (!UI.tutCleared) return;
       if (UI.tutorialIdx >= TUTORIAL_LESSONS.length - 1) {
         backToMenu();
-        openModal({ title: '★ 指挥官训练通关', body: '<div class="result-emblem">🎖</div><div class="pending-desc">十二课演练全部完成，获得战术指挥官通关徽章！</div>', foot: '<button class="btn primary" data-close="1">领取徽章</button>', closable: true, onFootClick: (e, close) => close() });
+        MEDALS.awardTutorial();
+        openModal({ title: '★ 指挥官训练通关', body: '<div class="result-emblem">🎖</div><div class="pending-desc">十二课演练全部完成，获得战术指挥官通关勋章（+1）！</div>', foot: '<button class="btn primary" data-close="1">领取勋章</button>', closable: true, onFootClick: (e, close) => close() });
         PREFS.save({ tutorialCompleted: true });
       }
       else loadTutorialLesson(UI.tutorialIdx + 1);
@@ -4395,7 +4717,7 @@
     document.addEventListener('keyup', e => { if (e.code === 'Space') UI.spaceHeld = false; });
     window.addEventListener('blur', () => { UI.spaceHeld = false; });
     document.addEventListener('keydown', e => {
-      if (e.target.closest('input, select, textarea, button') || !$('modalRoot').classList.contains('hidden')) return;
+      if ((e.target.closest && e.target.closest('input, select, textarea, button')) || !$('modalRoot').classList.contains('hidden')) return;
       if (e.code === 'Space' && UI.aiBusy) { e.preventDefault(); UI.spaceHeld = true; return; }
       if (e.repeat) return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -4417,7 +4739,7 @@
       }
     });
     document.addEventListener('contextmenu', e => {
-      if (e.target.closest('#game')) {
+      if (e.target.closest && e.target.closest('#game')) {
         e.preventDefault();
         if (UI.sel) setSel(null);
       }
@@ -4448,7 +4770,7 @@
    *  启动
    * ============================================================ */
   function init() {
-    detectTouchMode();
+    initSplash();
     buildMenu();
     loadPrefs();
     bind();

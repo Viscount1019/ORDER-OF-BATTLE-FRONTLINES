@@ -66,6 +66,14 @@
       .reduce((sum, u) => sum + value(u), 0);
   }
 
+  function reserveCount(game, side) {
+    return game.unitsOnBoardArea(side, 'reserve').filter(u => u.side === side).length;
+  }
+
+  function invaderUnits(game, side) {
+    return game.unitsOf(game.other(side)).filter(u => u.pos && u.pos.owner === side);
+  }
+
   /* 根据战线压力、兵力对比、总部耐久与入侵情况动态选择进攻 / 防守 */
   function assessPosture(game, side) {
     const enemy = game.other(side);
@@ -126,7 +134,8 @@
     const enemyArmor = enemyUnits.filter(u => u.cat === 'armor' || u.mech).length;
     const enemyAir = enemyUnits.filter(u => u.cat === 'air').length + airInRoster(game.S(enemy).faction) * 0.35;
     const ownAir = game.countAir(side);
-    const threatened = enemyUnits.some(u => u.pos && u.pos.owner === side);
+    const invaders = invaderUnits(game, side);
+    const threatened = invaders.length > 0;
     const mode = posture || 'defend';
     let s = (value(card) + 2) / (card.cost + 1.4);
 
@@ -166,6 +175,13 @@
     if (game.state.turnOf[side] <= 2 && card.cost >= 7) s *= 0.55;
     if (S.hand.length >= 9) s += 1.0;
     if (threatened && (card.cat === 'infantry' || card.cat === 'mobinf' || card.cat === 'armor')) s += 1.0;
+    if (threatened) {
+      // 入侵敌军优先应对：反坦对装甲入侵、反人员/高攻对步兵入侵更有价值
+      if ((tag(card, 'at') || tag(card, 'air_at')) && invaders.some(u => u.cat === 'armor' || u.mech)) s += 1.8;
+      if (tag(card, 'antipersonnel') && invaders.some(u => u.cat === 'infantry' || u.cat === 'mobinf')) s += 1.1;
+      if (tag(card, 'assault') || tag(card, 'maneuver')) s += 0.6;
+      if (S.hp <= 18) s += 0.5;
+    }
     if (diff === 'hard' && game.state.turnOf[side] <= 4 && card.cat === 'air') s += 0.5;
     s += game.rand() * (diff === 'easy' ? 1.2 : 0.28);
     return s;
@@ -252,13 +268,20 @@
       return null;
     };
 
-    // 第一阶段：只部署特色陆军/支援单位；第二阶段才补充 0F 填线步兵。
+    // 特色陆军优先；但预备线为空时必须先用 0F 填线步兵补线，避免第一回合空线。
     const featured = playable.filter(c => !isFillCard(c));
     const fillers = playable.filter(isFillCard);
+    const fillTarget = posture === 'defend' ? 3 : 2;
+    const lineEmpty = reserveCount(game, side) === 0;
+    const lineFill = (fillers.length && reserveCount(game, side) < fillTarget)
+      ? tryDeploy(fillers, -100)
+      : null;
+    if (lineFill && lineEmpty) return lineFill;
     const threshold = diff === 'easy' ? 1.6 : (posture === 'attack' ? 0.65 : 0.85);
-    const pick = tryDeploy(featured, threshold) || tryDeploy(fillers, 0);
+    const pick = tryDeploy(featured, threshold);
     if (pick) return pick;
-    return null;
+    // 没有合适特色牌时，继续用填线步兵补足预备线。
+    return lineFill || tryDeploy(fillers, 0);
   }
 
   /* ---------------- 海军支援（放在动作末尾，避免提前结束回合） ---------------- */
@@ -393,7 +416,13 @@
     if (kills && d.pos && d.pos.row === 'hq') s += 2.2;
     if (kills && tag(d, 'blockair')) s += 3;
     if (kills && d.cat === 'armor') s += 1;
-    if (d.pos && d.pos.owner === side) s += 5.5;
+    if (d.pos && d.pos.owner === side) {
+      // 突入我方战线的敌军优先清除，尤其是炮兵 / 高价值目标
+      s += 6.0 + value(d) * 0.18;
+      if (d.cat === 'artillery') s += 1.6;
+      if (tag(d, 'aoe') || tag(d, 'shelling')) s += 1.2;
+    }
+    if (mode === 'defend' && d.pos && d.pos.row === 'hq') s += 0.8;
     if (mode === 'attack') {
       if (kills) s += 0.9;
       if (d.pos && d.pos.owner === enemy && d.pos.row === 'front') s += 0.7;

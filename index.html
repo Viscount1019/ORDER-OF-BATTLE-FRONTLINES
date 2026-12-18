@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0c100e">
 <title>战斗序列：战线 · ORDER OF BATTLE: FRONTLINES</title>
 <link rel="stylesheet" href="css/style.css">
@@ -15,6 +15,32 @@
 <body>
 <div id="app">
 
+  <!-- ================= 开始界面 · 按任意键进入 ================= -->
+  <section id="splash" class="splash-screen" aria-label="开始游戏">
+    <div class="splash-slides" id="splashSlides"></div>
+    <div class="splash-shade"></div>
+    <div class="splash-info">
+      <b>显示建议 · DISPLAY</b>
+      <span>电脑分辨率与窗口尺寸高于 <em>1440 × 900</em> 可获得最佳体验。</span>
+      <span id="splashResolution">当前屏幕 — · 窗口 —</span>
+    </div>
+    <div class="splash-center">
+      <div id="splashFactionTag" class="splash-tag">ITALY · 1939—1945</div>
+      <h1 class="splash-title">战斗序列：战线</h1>
+      <div class="splash-sub">ORDER OF BATTLE: FRONTLINES</div>
+      <div id="splashPress" class="splash-press">按任意键开始游戏</div>
+      <div class="splash-hint">PRESS ANY KEY · 点击同样有效</div>
+    </div>
+    <div class="splash-music" id="splashMusic" aria-label="开场音乐播放器">
+      <div class="sm-head"><span>阵营军乐 · SPLASH BGM</span><b id="splashMusicName">ITALY</b></div>
+      <div class="sm-row">
+        <button id="btnSplashMusic" class="sm-toggle" title="播放 / 暂停开场音乐">❚❚</button>
+        <input id="splashMusicVol" type="range" min="0" max="100" value="50" title="开场音乐音量">
+      </div>
+    </div>
+    <div class="splash-sign">独立设计者 Viscount<span>正式版 1.0</span></div>
+  </section>
+
   <!-- ================= 主菜单 · 战区作战简报 ================= -->
   <section id="menu" class="screen">
     <div class="warroom-bg"></div>
@@ -23,7 +49,7 @@
         <div class="brand">
           <span class="brand-tag">ORDER OF BATTLE: FRONTLINES · 1939—1945</span>
           <h1 class="brand-title">战斗序列：战线</h1>
-          <div class="brand-author">独立设计者 Viscount<span class="brand-version" title="当前游戏版本">beta1.0</span></div>
+          <div class="brand-author">独立设计者 Viscount<span class="brand-version" title="当前游戏版本">正式版 1.0</span></div>
         </div>
         <div class="menu-head-right">
           <div class="meta-pill">60张特色牌库 · 战术/将领双三选一 · 六列战线 · 牌局科技研发</div>
@@ -31,6 +57,7 @@
           <button id="btnCampaigns" class="btn ghost">历史战役</button>
           <button id="btnStats" class="btn ghost">战绩</button>
           <button id="btnRulesMenu" class="btn ghost">规则手册</button>
+          <button id="btnTitlePage" class="btn ghost" title="返回开场标题与轮播页面">游戏标题</button>
         </div>
       </header>
 
@@ -114,7 +141,7 @@
         <div class="brand">
           <span class="brand-tag">HISTORICAL OPERATIONS · 1939—1945</span>
           <h1 class="brand-title">历史战役</h1>
-          <div class="brand-author">独立设计者 Viscount<span class="brand-version">beta1.0</span></div>
+          <div class="brand-author">独立设计者 Viscount<span class="brand-version">正式版 1.0</span></div>
         </div>
         <div class="menu-head-right campaign-head-right">
           <div class="meta-pill">十四场经典战役 · 十大阵营 · 独立目标与预设战场</div>
@@ -178,9 +205,7 @@
         <input id="sfxVol" type="range" min="0" max="100" value="80" class="bgm-vol" title="音效音量">
         <button id="btnVoice" class="btn tiny" title="士兵配音开关">语音</button>
         <button id="btnSpeed" class="btn tiny" title="AI 行动节奏：慢速 2s / 标准 1.2s / 极速 0.4s（AI回合长按空格快进）">2.0s</button>
-        <button id="btnUndo" class="btn tiny" title="撤销最近一次玩家行动（Ctrl+Z）" disabled>撤销</button>
-        <button id="btnDiscard" class="btn tiny" title="仅在特色手牌已满时可弃置 1 张，获得 2F" disabled>弃牌 +2F</button>
-        <button id="btnSidebar" class="btn tiny mobile-only" title="战术档案与战地电报">档案</button>
+        <button id="btnTopFont" class="btn tiny" title="调整顶栏字号">A</button>
         <button id="btnRules" class="btn tiny">规则</button>
         <button id="btnQuit" class="btn tiny danger">撤退</button>
         <span class="topbar-author" title="独立设计者">独立设计者 Viscount</span>
@@ -189,6 +214,7 @@
 
     <!-- 左侧指挥情报：我方战术/将领 + 对手已选择信息（信息对等） -->
     <aside class="side-intel" id="sideIntel">
+      <button id="btnIntelToggle" class="intel-toggle" title="收起/展开左侧信息框">◀</button>
       <div id="tacticPanel" class="tactic-panel is-empty" role="button" tabindex="0" title="点击查看并发动战术卡">
         <div class="tp-kicker">战术卡 · TACTIC</div>
         <div class="tp-icon">★</div>
@@ -222,6 +248,20 @@
         </div>
       </section>
     </aside>
+
+    <!-- 左侧悬浮操作栈：上方战斗操作，下方选中单位的技能操作 -->
+    <div class="action-stack" id="actionStack">
+      <aside class="battle-actions" id="battleActions" aria-label="战斗操作">
+        <div class="ba-kicker">战斗操作</div>
+        <button id="btnUndo" class="btn tiny ba-btn" title="撤销最近一次玩家行动（Ctrl+Z）" disabled>撤销</button>
+        <button id="btnDiscard" class="btn tiny ba-btn" title="仅在特色手牌已满时可弃置 1 张，获得 2F" disabled>弃牌 +2F</button>
+      </aside>
+      <aside class="skill-actions hidden" id="skillActions" aria-label="技能操作">
+        <div class="ba-kicker">技能操作</div>
+        <div class="sa-unit" id="skillUnit"></div>
+        <div class="sa-list" id="skillButtons"></div>
+      </aside>
+    </div>
 
     <!-- 中央主战区（全屏响应式战区沙盘） -->
     <main class="war-map" id="warMap">
@@ -263,7 +303,7 @@
           <span class="sb-sub" id="inspTag">待命</span>
         </div>
         <div class="inspector-body" id="inspectorBody">
-          <div class="insp-empty">悬停或点击任意卡牌/单位<br>查看完整属性、词条与技能</div>
+          <div class="insp-empty">悬停或点击任意卡牌/单位<br>查看完整属性、词条与技能说明</div>
         </div>
       </section>
 
@@ -331,6 +371,7 @@
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/fullscreen.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

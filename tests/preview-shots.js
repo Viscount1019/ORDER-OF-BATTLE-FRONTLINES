@@ -63,10 +63,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await send('Runtime.enable');
   await send('Page.enable');
 
-  // 主菜单
-  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  // 开始界面（意大利背景 + 闪烁提示）
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+    screenWidth: 1920, screenHeight: 1080
+  });
   await ev('location.reload()');
   await sleep(2000);
+  await shot('splash.png');
+
+  // 主菜单
+  await ev('UI.dismissSplash()');
+  await sleep(500);
   await shot('menu.png');
 
   // 开局（满手牌、双方刚部署）
@@ -75,7 +83,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await shot('opening.png');
 
   // 对局中局（AI 自动推进若干动作）
-  await load(1440, 900, '?auto=eagle&sim=10&first=player');
+  await load(1440, 900, '?auto=eagle&sim=4&first=player');
   await pickOpening();
   await ev(`(() => { const m = document.getElementById('modalRoot'); if (!m.classList.contains('hidden')) document.getElementById('modalClose').click(); return true; })()`);
   await sleep(300);
@@ -88,7 +96,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await ev(`document.getElementById('modalClose').click()`);
 
   // 宽屏 1920×1080
-  await load(1920, 1080, '?auto=eagle&sim=10&first=player');
+  await load(1920, 1080, '?auto=eagle&sim=4&first=player');
   await pickOpening();
   await ev(`(() => { const m = document.getElementById('modalRoot'); if (!m.classList.contains('hidden')) document.getElementById('modalClose').click(); return true; })()`);
   await sleep(300);

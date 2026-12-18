@@ -1,4 +1,4 @@
-/* UI 尺度审计：多视口截图 + 溢出/截断/字体检测
+/* 桌面 UI 尺度审计：多视口截图 + 溢出/截断/字体检测
  * 用法: node tests/ui-audit.js  (环境变量 W / H / PREFIX / MENU_ONLY)
  */
 const { spawn } = require('child_process');
@@ -15,7 +15,7 @@ const PORT = 9500 + (parseInt(process.env.PORT_OFF || '0', 10) || 0);
 const MENU_ONLY = !!process.env.MENU_ONLY;
 const FAC = process.env.FAC || 'eagle';
 const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html' +
-  (MENU_ONLY ? '' : '?auto=' + FAC + '&sim=0&first=player');
+  (MENU_ONLY ? '?nosplash=1' : '?auto=' + FAC + '&sim=0&first=player');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const AUDIT_SELECTORS = [
@@ -81,10 +81,9 @@ const TEXT_SELECTORS = [
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', {
-    width: W, height: H, deviceScaleFactor: 1, mobile: W <= 920,
+    width: W, height: H, deviceScaleFactor: 1, mobile: false,
     screenOrientation: { angle: 0, type: W > H ? 'landscapePrimary' : 'portraitPrimary' }
   });
-  if (W <= 920) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await evaluate('location.reload()');
   await sleep(2200);
   await evaluate('document.fonts.ready.then(()=>true)');
@@ -203,13 +202,6 @@ const TEXT_SELECTORS = [
   console.log('LAYOUT', audit);
   console.log('EXCEPTIONS', exceptions.length ? exceptions.slice(0, 3) : '无');
   await shot(PREFIX + '-game.png');
-
-  if (W <= 920) {
-    await evaluate(`document.getElementById('btnSidebar').click()`);
-    await sleep(300);
-    await shot(PREFIX + '-sidebar.png');
-    await evaluate(`document.getElementById('btnSidebar').click()`);
-  }
 
   console.log('SHOT', path.join(ROOT, 'screenshots', PREFIX + '-game.png'));
   ws.close(); proc.kill(); process.exit(0);
