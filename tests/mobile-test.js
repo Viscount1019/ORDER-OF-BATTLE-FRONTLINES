@@ -1,14 +1,13 @@
-/* 手机竖屏/横屏 UI 冒烟测试：设置手机视口，验证牌库阅览、开局、触控部署与布局无溢出 */
+/* 手机竖屏 UI 冒烟测试：设置手机竖屏视口，验证牌库阅览、开局、将领/战术选择、触控部署与布局无溢出 */
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const CHROME = process.env.CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const ROOT = path.resolve(__dirname, '..');
-const ORIENT = process.env.ORIENT === 'landscape' ? 'landscape' : 'portrait';
-const WIDTH = +(process.env.W || (ORIENT === 'portrait' ? 390 : 844));
-const HEIGHT = +(process.env.H || (ORIENT === 'portrait' ? 844 : 390));
-const PREFIX = process.env.PREFIX || (ORIENT === 'portrait' ? 'mobile-portrait' : 'mobile-landscape');
+const WIDTH = +(process.env.W || 390);
+const HEIGHT = +(process.env.H || 844);
+const PREFIX = process.env.PREFIX || 'mobile-portrait';
 const IS_MOBILE = WIDTH <= 1000;
 const PORT = 9337;
 const URL = 'file:///' + ROOT.replace(/\\/g, '/').replace(/ /g, '%20') + '/index.html?first=player';
@@ -71,9 +70,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', {
     width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: true,
-    screenOrientation: ORIENT === 'portrait'
-      ? { angle: 0, type: 'portraitPrimary' }
-      : { angle: 90, type: 'landscapePrimary' }
+    screenOrientation: { angle: 0, type: 'portraitPrimary' }
   });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await evaluate('location.reload()');
@@ -82,11 +79,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   let pass = 0, fail = 0;
   const ok = (cond, msg) => { if (cond) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } };
 
-  console.log('视口: ' + WIDTH + '×' + HEIGHT + ' ' + (ORIENT === 'portrait' ? '竖屏' : '横屏'));
+  console.log('手机竖屏视口: ' + WIDTH + '×' + HEIGHT);
   ok(await evaluate(`innerWidth === ${WIDTH} && innerHeight === ${HEIGHT}`), '手机视口尺寸正确');
   ok(await evaluate(`!document.documentElement.hasAttribute('data-js-error')`), '页面无 JS 错误标记');
   ok(await evaluate(`!document.getElementById('menu').classList.contains('hidden')`), '主菜单已显示');
-  ok(await evaluate(`document.querySelectorAll('.faction-card').length === 6`), '六个阵营在手机端完整展示');
+  ok(await evaluate(`document.querySelectorAll('.faction-card').length === 10`), '十个阵营在手机端完整展示');
   ok(await evaluate(`document.getElementById('menuBgmSelect').value === 'white_eagle'`), '阵营选择界面 BGM 默认美国（白鹰）');
   ok(await evaluate(`!!document.getElementById('menuBgmVol') && !!document.getElementById('btnMenuBgm')`),
     '阵营选择界面提供 BGM 切换与音量调节');
@@ -125,17 +122,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
   })()`);
   const menuData = JSON.parse(menu);
-  ok(menuData.cards === 6 && menuData.deckBtns === 6, '六个阵营均提供牌库阅览入口');
+  ok(menuData.cards === 10 && menuData.deckBtns === 10, '十个阵营均提供牌库阅览入口');
   ok(!menuData.overflowX, '主菜单无横向溢出');
   ok(menuData.shell.r <= WIDTH + 1, '主菜单完整位于视口宽度内');
-  if (ORIENT === 'landscape') ok(menuData.shell.b <= HEIGHT + 1, '横屏主菜单完整位于视口高度内');
 
   await evaluate(`document.querySelector('.faction-card').click()`);
   await evaluate(`document.querySelector('.fc-deck-btn').click()`);
   await sleep(300);
   ok(await evaluate(`!document.getElementById('modalRoot').classList.contains('hidden')`), '牌库阅览弹窗已打开');
   ok(await evaluate(`document.querySelectorAll('.deck-tile-wrap').length >= 20`), '牌库弹窗展示全部卡牌条目');
-  ok(await evaluate(`document.querySelectorAll('.deck-tabs button').length === 6`), '牌库弹窗支持切换六个阵营');
+  ok(await evaluate(`document.querySelectorAll('.deck-tabs button').length === 10`), '牌库弹窗支持切换十个阵营');
   await shot(PREFIX + '-deck.png');
   await evaluate(`document.querySelectorAll('.deck-tabs button')[2].click()`);
   await sleep(150);
@@ -155,8 +151,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
   })()`);
   const TUT = JSON.parse(tutorial);
-  ok(TUT.game && TUT.barVisible && !TUT.inSidebar && TUT.step.indexOf('第 1 / 8 课') >= 0,
-    '手机教程栏直接可见且已扩展为 8 课');
+  ok(TUT.game && TUT.barVisible && !TUT.inSidebar && TUT.step.indexOf('第 1 / 12 课') >= 0,
+    '手机教程栏直接可见且已扩展为 12 课');
   ok(TUT.tactic.indexOf('战术卡') >= 0, '教程中左侧战术卡面板正常显示');
   await shot(PREFIX + '-tutorial.png');
   await evaluate(`document.getElementById('btnTutExit').click()`);
@@ -164,15 +160,25 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   await evaluate(`document.getElementById('btnStart').click()`);
   await sleep(1400);
-  const tacticPicked = await evaluate(`(() => {
+  const generalPicked = await evaluate(`(() => {
     const m = document.getElementById('modalRoot');
     if (m.classList.contains('hidden')) return 'no-modal';
-    const btn = m.querySelector('.tactic-choice');
+    const btn = m.querySelector('[data-general]');
     if (!btn) return 'no-choice';
     btn.click();
     return 'ok';
   })()`);
   await sleep(300);
+  const tacticPicked = await evaluate(`(() => {
+    const m = document.getElementById('modalRoot');
+    if (m.classList.contains('hidden')) return 'no-modal';
+    const btn = m.querySelector('[data-tactic]');
+    if (!btn) return 'no-choice';
+    btn.click();
+    return 'ok';
+  })()`);
+  await sleep(300);
+  ok(generalPicked === 'ok' && await evaluate(`!!UI.game.S('player').general`), '开局将领卡三选一已选择');
   ok(tacticPicked === 'ok' && await evaluate(`!!UI.game.S('player').tactic`), '开局三选一战术卡已选择');
   ok(await evaluate(`!document.getElementById('game').classList.contains('hidden')`), '对局界面已开始');
   ok(await evaluate(`!document.getElementById('game').hasAttribute('data-js-error')`), '对局界面无 JS 错误标记');
@@ -244,9 +250,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     return JSON.stringify({ overlap, display: getComputedStyle(b).display, name: n.textContent, badge: [Math.round(br.left), Math.round(br.top), Math.round(br.width), Math.round(br.height)], nameRect: [Math.round(nr.left), Math.round(nr.top), Math.round(nr.width), Math.round(nr.height)] });
   })()`);
   const AB = ambushBadge && ambushBadge[0] === '{' ? JSON.parse(ambushBadge) : null;
-  if (ORIENT === 'portrait') ok(AB && AB.display === 'none', '竖屏紧凑卡面隐藏伏击角标，词条仍可在档案中查看');
-  else if (HEIGHT >= 380) ok(AB && AB.display !== 'none' && !AB.overlap, '伏击角标保留在卡牌下部，不遮挡单位名称' + (AB ? '（' + AB.name + '）' : ''));
-  else ok(AB && AB.display === 'none', '超矮横屏隐藏伏击角标，避免遮挡单位名称');
+  ok(AB && AB.display === 'none', '竖屏紧凑卡面隐藏伏击角标，词条仍可在档案中查看');
 
   const swapResult = await evaluate(`(() => {
     const g = UI.game, D = window.CardData;
@@ -343,7 +347,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('布局:', JSON.stringify(L));
   ok(!L.overflowX && !L.overflowY, '对局界面无页面级溢出');
   ok(L.topbar.t >= 0 && L.dock.b <= HEIGHT + 1, '顶栏与底部指挥台位于视口内');
-  ok(L.map.h >= (ORIENT === 'portrait' ? 250 : 170), '中央战区高度足够（' + L.map.h + 'px）');
+  ok(L.map.h >= 250, '中央战区高度足够（' + L.map.h + 'px）');
   ok(L.handCards > 0 && L.hand.w > 100, '手牌托盘正常渲染（' + L.handCards + ' 张）');
   if (IS_MOBILE) ok(L.sidebar.l >= WIDTH - 1, '右侧档案默认收起为抽屉');
 

@@ -51,6 +51,7 @@
         frontLock: { player: false, enemy: false },
         sides: {},
         pending: null,
+        kills: { player: 0, enemy: 0 },
         log: [],
         events: [],
         uid: 1
@@ -81,6 +82,18 @@
       this.autoAssignTactic('enemy', true);
       this.log(null, '战斗开始：' + D.FACTIONS[pf].name + ' 对阵 ' + D.FACTIONS[ef].name, 'sys');
       this.log(null, '随机先后手：' + (firstSide === 'player' ? '你' : '敌方') + '先手；后手方首回合获得 +2F 与额外 1 张特色牌', 'sys');
+      // 盟友援助：意大利 / 法国 / 罗马尼亚 / 芬兰开局选定同阵营别的一个援助国
+      ['player', 'enemy'].forEach(sideId => {
+        const fac = st.sides[sideId].faction;
+        if (!D.hasAidMechanic(fac)) return;
+        const candidates = D.aidCandidates(fac);
+        if (!candidates.length) return;
+        let pick = sideId === 'player' ? this.opts.playerAid : this.opts.enemyAid;
+        if (!pick || candidates.indexOf(pick) < 0) pick = candidates[Math.floor(this.rand() * candidates.length)];
+        st.sides[sideId].aid = pick;
+        this.log(sideId, '【盟友援助】' + this.sideName(sideId) + '（' + D.FACTIONS[fac].name + '）的援助国：' + D.FACTIONS[pick].name + '（敌方已获知该情报）', 'sys');
+        this.ev({ t: 'aid', side: sideId, aid: pick });
+      });
       this.startTurn(firstSide, true);
     }
 
@@ -97,7 +110,7 @@
       this.placeUnit(atUnit, sideId, 'hq', 4);
     }
 
-    /** 填线步兵数量（不计入 80 张牌库与特色手牌上限） */
+    /** 填线步兵数量（不计入 60 张牌库与特色手牌上限） */
     rifleHandCount(sideId) {
       return this.S(sideId).hand.filter(c => c.typeId === 'rifle').length;
     }
@@ -113,6 +126,7 @@
         if (this.rifleHandCount(sideId) >= RIFLE_HAND_MAX) break;
         const card = D.buildCard(S.faction, 'rifle');
         card.uid = this.newUid();
+        this.prepareCard(sideId, card);
         S.hand.push(card);
         added++;
       }
@@ -122,7 +136,7 @@
     /**
      * 开局手牌：2 张 0F 初始步兵 + 抽 2 张特色牌。
      * 第 1 个己方回合开始再补 2 张 0F 步兵并抽 2 张特色牌，故首回合共 4 名 0F 步兵 + 4 张特色牌 = 8 张。
-     * 海军歼灭指令改为每 2 个己方回合配发 1 张（第 2、4、6…个己方回合）。
+     * 海军歼灭指令改为每 6 个己方回合配发 1 张（第 6、12、18…个己方回合）。
      */
     dealOpeningHand(sideId) {
       const S = this.S(sideId);
@@ -135,13 +149,14 @@
       const S = this.S(sideId);
       const strike = D.buildCard(S.faction, 'navystrike');
       strike.uid = this.newUid();
+      this.prepareCard(sideId, strike);
       if (this.nonRifleHandCount(sideId) >= HAND_MAX) {
         this.log(sideId, this.sideName(sideId) + '特色手牌已满，海军歼灭指令自动失效（不进入牌库）', 'warn');
         this.ev({ t: 'burn', side: sideId, count: 1, names: [strike.name], source: 'strike' });
         return false;
       }
       S.hand.push(strike);
-      this.log(sideId, '【海军指令】获得 1 张「海军歼灭指令」（每 2 个己方回合配发）', 'buff');
+      this.log(sideId, '【海军指令】获得 1 张「海军歼灭指令」（每 6 个己方回合配发）', 'buff');
       this.ev({ t: 'drawStrike', side: sideId, card: strike });
       return true;
     }
@@ -154,9 +169,11 @@
         hp: HQ_HP, maxHp: HQ_HP,
         f: 0, fCapBase: 2, fCapBonus: 0, bonusF: 0,
         p: 0, researched: 0,
+        aid: null,
         deck: D.buildDeck(faction),
         hand: [], discard: [],
         tactic: null, tacticUsed: false, tacticActiveTurn: null,
+        general: null,
         lastSwapTurn: 0,
         flags: { noDeploy: false, drawFull: false, drawBonus: 0 },
         airCap: HQ_SLOTS
@@ -250,6 +267,7 @@
         const card = S.deck.pop();
         if (!card) break;
         card.uid = card.uid || this.newUid();
+        this.prepareCard(sideId, card);
         S.hand.push(card);
         drawn++;
       }
@@ -354,6 +372,131 @@
       return true;
     }
 
+    /* ---------------- 将领卡 ---------------- */
+    generalList(sideId) {
+      const S = this.S(sideId);
+      return (D.GENERALS && D.GENERALS[S.faction]) || [];
+    }
+
+    /**
+     * 将领筛选：提供的兵种/装甲等级/空军定位/兵种 ID 条件按 OR 处理；
+     * tagsAny 作为附加条件（满足任一即可）。
+     */
+    generalMatches(def, filters) {
+      if (!def || !filters) return false;
+      const tags = def.tags || [];
+      let hasPrimary = false;
+      let primary = false;
+      if (filters.cat) {
+        hasPrimary = true;
+        primary = primary || def.cat === filters.cat;
+      }
+      if (filters.cats) {
+        hasPrimary = true;
+        primary = primary || filters.cats.indexOf(def.cat) >= 0;
+      }
+      if (filters.roles) {
+        hasPrimary = true;
+        primary = primary || filters.roles.indexOf(def.role) >= 0;
+      }
+      if (filters.armorClasses) {
+        hasPrimary = true;
+        primary = primary || filters.armorClasses.indexOf(def.armorClass) >= 0;
+      }
+      if (filters.ids) {
+        hasPrimary = true;
+        primary = primary || filters.ids.indexOf(def.typeId) >= 0;
+      }
+      if (hasPrimary && !primary) return false;
+      if (filters.tagsAny && !filters.tagsAny.some(t => tags.indexOf(t) >= 0)) return false;
+      return true;
+    }
+
+    applyGeneralToCard(sideId, card) {
+      const S = this.S(sideId);
+      if (!card || !S || !S.general) return card;
+      if (card._generalApplied === S.general.id) return card;
+      const eff = S.general.effect || {};
+      if (this.generalMatches(card, eff.filters)) {
+        if (eff.atk) card.atk = Math.max(0, card.atk + eff.atk);
+        if (eff.def) {
+          card.def = Math.max(1, card.def + eff.def);
+          card.maxDef = card.def;
+        }
+        if (eff.fuel) card.fuel = Math.max(0, card.fuel + eff.fuel);
+        if (eff.cost) card.cost = Math.max(0, card.cost + eff.cost);
+        if (eff.selfDef) card.selfDef = Math.max(0, (card.selfDef || 0) + eff.selfDef);
+        if (eff.grantTags && eff.grantTags.length) {
+          card.tags = (card.tags || []).slice();
+          eff.grantTags.forEach(t => { if (card.tags.indexOf(t) < 0) card.tags.push(t); });
+        }
+        if (eff.striveBonus) card.striveBonus = (card.striveBonus || 0) + eff.striveBonus;
+      }
+      card._generalApplied = S.general.id;
+      return card;
+    }
+
+    applyGeneralToUnit(u) {
+      if (!u || u.dead) return u;
+      const S = this.S(u.side);
+      if (!S || !S.general) return u;
+      if (u._generalApplied === S.general.id) return u;
+      const eff = S.general.effect || {};
+      if (this.generalMatches(u, eff.filters)) {
+        if (eff.atk) u.atk = Math.max(0, u.atk + eff.atk);
+        if (eff.def) {
+          u.def = Math.max(1, u.def + eff.def);
+          u.maxDef = Math.max(1, u.maxDef + eff.def);
+        }
+        if (eff.fuel) u.fuel = Math.max(0, u.fuel + eff.fuel);
+        if (eff.selfDef) u.selfDef = Math.max(0, (u.selfDef || 0) + eff.selfDef);
+        if (eff.grantTags && eff.grantTags.length) {
+          u.tags = (u.tags || []).slice();
+          eff.grantTags.forEach(t => { if (u.tags.indexOf(t) < 0) u.tags.push(t); });
+        }
+        if (eff.striveBonus) u.striveBonus = (u.striveBonus || 0) + eff.striveBonus;
+      }
+      u._generalApplied = S.general.id;
+      return u;
+    }
+
+    /** 在卡牌进入手牌/牌库/战场前应用将领加成（幂等） */
+    prepareCard(sideId, card) {
+      return this.applyGeneralToCard(sideId, card);
+    }
+
+    setGeneral(sideId, generalId, silent) {
+      const S = this.S(sideId);
+      const list = this.generalList(sideId);
+      const def = list.find(g => g.id === generalId);
+      if (!def) throw new Error('本阵营没有该将领卡');
+      if (S.general && S.general.id !== generalId) throw new Error('本局已经选择过将领');
+      S.general = Object.assign({}, def, { effect: Object.assign({}, def.effect, { filters: Object.assign({}, def.effect.filters) }) });
+      S.hand.forEach(c => this.applyGeneralToCard(sideId, c));
+      S.deck.forEach(c => this.applyGeneralToCard(sideId, c));
+      S.discard.forEach(c => this.applyGeneralToCard(sideId, c));
+      this.unitsOf(sideId).forEach(u => this.applyGeneralToUnit(u));
+      if (!silent) {
+        this.log(sideId, '【将领卡·' + def.name + '】' + def.title + '：' + def.desc, 'buff');
+        this.ev({ t: 'generalPick', side: sideId, general: def });
+      }
+      return S.general;
+    }
+
+    autoAssignGeneral(sideId, silent) {
+      const list = this.generalList(sideId);
+      if (!list.length) return null;
+      if (this.S(sideId).general) return this.S(sideId).general;
+      return this.setGeneral(sideId, list[Math.floor(this.rand() * list.length)].id, silent);
+    }
+
+    /** 单位每回合可触发的奋战次数（基础 1 次，隆美尔使轻型装甲 +1） */
+    striveMax(u) {
+      if (!u) return 0;
+      if (!this.hasTag(u, 'strive') && !this.tacticStrive(u)) return 0;
+      return 1 + (u.striveBonus || 0);
+    }
+
     /** 记录一次可撤销的玩家行动快照（只保留最近一步） */
     pushUndo(label) {
       const st = this.state;
@@ -440,6 +583,14 @@
       if (S.faction === 'lion') {
         S.f += 2;
       }
+      // 芬兰：极寒猎手（每回合额外 +1F）
+      if (S.faction === 'finland') {
+        S.f += 1;
+      }
+      // 意大利：轻装山地（每回合额外 +1F）
+      if (S.faction === 'italy') {
+        S.f += 1;
+      }
       // 随机先后手的后手补偿：首次己方回合额外 +2F，并在正常抽牌后额外抽 1 张
       const secondFirstTurn = sideId === st.secondSide && t === 1;
       if (secondFirstTurn) S.f += 2;
@@ -483,10 +634,12 @@
       }
 
       // 抽牌规则：每个己方回合开始，加入 2 张 0F 填线步兵并抽 2 张特色牌；
-      // 每 2 个己方回合（第 2、4、6…回合）额外配发 1 张海军歼灭指令。
+      // 每 6 个己方回合（第 6、12、18…回合）额外配发 1 张海军歼灭指令。
       this.addRiflesToHand(sideId, 2);
+      // 罗马尼亚：步兵人海（每回合额外补充 2 张 0F 填线步兵）
+      if (S.faction === 'romania') this.addRiflesToHand(sideId, 2);
       this.draw(sideId, 2);
-      if (t % 2 === 0) this.addNavalStrikeToHand(sideId);
+      if (t % 6 === 0) this.addNavalStrikeToHand(sideId);
       if (secondFirstTurn) {
         this.draw(sideId, 1);
         this.log(sideId, '【后手补偿】首回合额外 +2F，并额外抽 1 张特色牌', 'buff');
@@ -502,7 +655,8 @@
         this.draw(sideId, Math.max(0, HAND_MAX - this.nonRifleHandCount(sideId)));
       }
       this.log(sideId, '—— ' + this.sideName(sideId) + '的回合开始（F ' + S.f + ' · +2填线步兵 · 抽2特色牌' +
-        (t % 2 === 0 ? ' · +1歼灭指令' : '') + '）——', 'turn');
+        (S.faction === 'romania' ? ' +2人海填线兵' : '') +
+        (t % 6 === 0 ? ' · +1歼灭指令' : '') + '）——', 'turn');
       this.ev({ t: 'turn', side: sideId });
     }
 
@@ -570,30 +724,83 @@
       return cov(left) || cov(right);
     }
 
+    /** 空军分工：fighter 战斗机 / tankhunt 反坦克功能机 / support 近距支援机 / bomber 轰炸机 */
+    airRole(u) {
+      if (!u || u.cat !== 'air') return null;
+      return u.role || (u.fighter ? 'fighter' : 'bomber');
+    }
+
+    /** 防空火力：陆军【防空】与空军【空军防空】都可主动打空军，但只有陆军能被动拦截 */
+    hasAntiAir(u) {
+      return this.hasTag(u, 'antiair') || this.hasTag(u, 'air_antiair');
+    }
+
+    /** 反坦火力：陆军【反坦】与空军【空军反坦】都可打装甲，但只有陆军总部线能被动拦截 */
+    hasAntiTank(u) {
+      return this.hasTag(u, 'at') || this.hasTag(u, 'air_at');
+    }
+
+    /** 轻型/中型装甲：按兵种装甲等级判定；缺少等级数据时回退为重甲值 < 2 */
+    isLightMediumArmor(u) {
+      if (!u || u.dead || u.cat !== 'armor') return false;
+      if (u.armorClass) return u.armorClass === 'light' || u.armorClass === 'medium';
+      return (u.heavyArmor || 0) < 2;
+    }
+
+    /**
+     * 护航候选：敌方战斗机来袭我方反坦克功能机/近距支援机时，我方在场且可出动的战斗机。
+     */
+    escortCandidates(a, d) {
+      if (!a || !d || a.dead || d.dead) return [];
+      if (a.side === d.side) return [];
+      // 任何敌方空军攻击我方总部线非战斗机单位，都可触发护航
+      if (a.cat !== 'air') return [];
+      if (!d.pos || d.pos.row !== 'hq') return [];
+      if (this.airRole(d) === 'fighter') return [];
+      return this.unitsOf(d.side).filter(x =>
+        !x.dead && x.side === d.side && x.uid !== d.uid &&
+        this.airRole(x) === 'fighter' && this.hasTag(x, 'escort') &&
+        !x.suppressed && !x.reloading && !x.reloadNext);
+    }
+
     /** 兵种克制：攻击方能否攻击该目标 */
     canTargetCat(a, d) {
       if (!d) return false;
       // 炮兵专属主动攻击目标限制
       if (a.attackRule === 'at_ground') {
-        return (d.pos && (d.pos.row === 'front' || d.pos.row === 'reserve')) && (d.cat === 'armor' || d.mech);
+        return !!(d.cat === 'armor' || d.mech);
       }
-      if (a.attackRule === 'aa_ground') {
-        return (d.pos && (d.pos.row === 'front' || d.pos.row === 'reserve')) && (d.cat === 'infantry' || d.cat === 'mobinf');
-      }
+      // 防空炮：仅可主动攻击敌方空军（被动防空拦截保持不变）
+      if (a.attackRule === 'aa_only') return d.cat === 'air';
       if (a.attackRule === 'heavy_only') {
         return (d.heavyArmor || 0) > 0;
+      }
+      // 空军分工：战斗机 / 反坦克功能机 / 近距支援机 / 轰炸机
+      if (a.cat === 'air') {
+        const role = this.airRole(a);
+        if (role === 'fighter') {
+          return d.side !== a.side && d.pos && (d.pos.row === 'hq' || d.pos.row === 'navy');
+        }
+        if (role === 'tankhunt') {
+          return d.cat === 'armor' && d.side !== a.side;
+        }
+        if (role === 'support') {
+          if (d.side === a.side) return false;
+          return d.cat === 'infantry' || d.cat === 'armor' || d.cat === 'mobinf' ||
+            d.cat === 'artillery' || d.cat === 'navy';
+        }
       }
       if (d.cat === 'navy') {
         if (d.navy === 'shell') return a.cat === 'air' || a.navy === 'shell';
         return a.cat === 'air';
       }
-      if (d.cat === 'air') return this.hasTag(a, 'antiair');
+      if (d.cat === 'air') return this.hasAntiAir(a);
       if (d.cat === 'armor') {
         if (a.cat === 'armor') return true;
-        return this.hasTag(a, 'at') || this.hasTag(a, 'guerrilla');
+        return this.hasAntiTank(a) || this.hasTag(a, 'guerrilla') || this.hasTag(a, 'collection');
       }
       if (d.cat === 'mobinf' && d.mech) {
-        if (a.cat === 'infantry') return this.hasTag(a, 'at') || this.hasTag(a, 'guerrilla');
+        if (a.cat === 'infantry') return this.hasAntiTank(a) || this.hasTag(a, 'guerrilla') || this.hasTag(a, 'collection');
         return true;
       }
       return true;
@@ -626,19 +833,35 @@
       // 炮击型海军可主动炮击敌方炮击型海军
       if (a.navy === 'shell') return d.navy === 'shell' && d.side !== a.side;
       if (a.cat === 'air') {
+        const role = this.airRole(a);
+        // 战斗机：无法攻击战场单位，只能攻击敌方总部线/海军线单位（空袭总部另由 legalTargets 判定）
+        if (role === 'fighter') {
+          if (d.pos.owner === a.side) return false;
+          return d.pos.row === 'hq' || d.pos.row === 'navy';
+        }
+        // 反坦克功能机：只打装甲（含敌方总部线与突入我方预备线的装甲）
+        if (role === 'tankhunt') return d.cat === 'armor';
+        // 近距支援机：打所有陆军单位与敌方海军，但不能打敌方空军
+        if (role === 'support') {
+          if (d.cat === 'navy') return d.pos.owner !== a.side;
+          return d.cat === 'infantry' || d.cat === 'armor' || d.cat === 'mobinf' || d.cat === 'artillery';
+        }
+        // 战术轰炸机：可攻击敌方前线、预备线、总部线与海军线单位
         if (d.cat === 'navy' || d.cat === 'air') return d.pos.owner !== a.side;
         if (d.pos.owner === a.side) return false;
-        return d.pos.row === 'front' || d.pos.row === 'reserve';
+        return d.pos.row === 'front' || d.pos.row === 'reserve' || d.pos.row === 'hq';
       }
       // 炮兵专属主动攻击射程：
       if (a.attackRule === 'heavy_only') {
         return d.pos.owner !== a.side && (d.heavyArmor || 0) > 0;
       }
-      if (a.attackRule === 'at_ground' || a.attackRule === 'aa_ground') {
-        return d.pos.owner !== a.side && (d.pos.row === 'front' || d.pos.row === 'reserve');
+      if (a.attackRule === 'at_ground') {
+        return d.pos.owner !== a.side && (d.cat === 'armor' || d.mech) && d.pos.row !== 'navy';
       }
+      // 防空炮：只能主动攻击敌方空军（无视距离）
+      if (a.attackRule === 'aa_only') return d.cat === 'air' && d.pos.owner !== a.side;
       // 地面防空单位（防空步兵、防空坦克）可主动攻击敌方空军
-      if (d.cat === 'air') return this.hasTag(a, 'antiair') && d.pos.owner !== a.side;
+      if (d.cat === 'air') return this.hasAntiAir(a) && d.pos.owner !== a.side;
       if (d.cat === 'navy' || d.pos.row === 'hq') return false;
       // 隐蔽单位在己方预备线可直接狙击正前方战场的步兵（无视前线阻挡）
       if (this.isStealthSnipe(a, d)) return true;
@@ -683,8 +906,16 @@
       return true;
     }
 
-    /** 装甲与炮兵需要装弹：攻击一次后，下一回合无法攻击 */
-    usesReload(u) { return u && (u.cat === 'armor' || u.cat === 'artillery'); }
+    /** 装甲、炮兵与所有空军需要装弹：行动后立即显示图标，下个己方回合无法攻击 */
+    usesReload(u) { return u && (u.cat === 'armor' || u.cat === 'artillery' || u.cat === 'air'); }
+
+    /** 行动后立即进入装弹：当回合显示【装】图标，下个己方回合清除 */
+    markReloading(u) {
+      if (!u || !this.usesReload(u)) return;
+      u.reloading = true;
+      u.reloadNext = true;
+      this.ev({ t: 'reload', unit: u.uid, name: u.name, air: u.cat === 'air' });
+    }
 
     /** 诊断为什么单位 a 不能攻击目标 d（返回清晰的中文原因） */
     whyCannotTarget(a, d) {
@@ -696,20 +927,22 @@
       if (a.cat === 'navy' && a.navy !== 'shell') return '该海军单位无法主动攻击';
       if (!d || d.dead || !d.pos) return '目标无效';
       if (d.side === a.side) return '不能攻击友方单位';
-      if (a.attackRule === 'at_ground' && !((d.pos && (d.pos.row === 'front' || d.pos.row === 'reserve')) && (d.cat === 'armor' || d.mech))) {
-        return '反坦克炮仅可主动攻击战场上的装甲或机械化步兵';
+      if (a.attackRule === 'at_ground' && !(d.cat === 'armor' || d.mech)) {
+        return '反坦克炮仅可主动攻击装甲或机械化步兵';
       }
-      if (a.attackRule === 'aa_ground' && !((d.pos && (d.pos.row === 'front' || d.pos.row === 'reserve')) && (d.cat === 'infantry' || d.cat === 'mobinf'))) {
-        return '防空炮仅可主动攻击战场上的步兵或机动步兵';
-      }
+      if (a.attackRule === 'aa_only' && d.cat !== 'air') return '防空炮仅可主动攻击敌方空军';
       if (a.attackRule === 'heavy_only' && !(d.heavyArmor > 0)) {
         return '重型高射反坦克炮仅可主动攻击拥有【重甲】的单位';
       }
       if (!this.canTargetCat(a, d)) {
+        const role = this.airRole(a);
+        if (role === 'fighter') return '战斗机无法攻击战场上的单位（仅可扫射、空袭总部或攻击敌方总部线/海军线）';
+        if (role === 'tankhunt') return '反坦克功能机仅可攻击敌方装甲单位';
+        if (role === 'support') return '近距支援机无法攻击敌方空军（仅可攻击陆军与海军）';
         if (d.navy === 'shell') return '炮击型海军只能由空军或炮击型海军消灭';
         if (d.cat === 'navy') return '只有空军可以攻击海军';
-        if (d.cat === 'air') return '需要【防空】词条才能攻击空军';
-        if (d.cat === 'armor') return '需要装甲、【反坦】或【游击】才能攻击装甲单位';
+        if (d.cat === 'air') return '需要【防空】或【空军防空】词条才能攻击空军';
+        if (d.cat === 'armor') return '需要装甲、【反坦】、【空军反坦】或【游击】才能攻击装甲单位';
         if (d.cat === 'mobinf' && d.mech) return '步兵需要【反坦】或【游击】才能攻击机械化步兵';
         return '兵种克制限制，无法攻击该目标';
       }
@@ -738,10 +971,11 @@
       if (a.noattack) return '该单位无法主动攻击';
       if (this.legalTargets(a.side, a).hq) return null;
       const enemyId = this.other(a.side);
-      if (a.cat === 'air' && a.fighter) {
+      const airRole = this.airRole(a);
+      if (a.cat === 'air' && (airRole === 'fighter' || airRole === 'support')) {
         if (this.airBlocked(a.side)) return '敌方【制空】海军在场，封锁了我方空军对地行动';
         const hasIn = this.B(enemyId, 'reserve').some(x => x && x.side === a.side);
-        if (!hasIn) return '战斗机空袭总部需要敌方预备线已有我方突入单位';
+        if (!hasIn) return (airRole === 'fighter' ? '战斗机' : '近距支援机') + '空袭总部需要敌方预备线已有我方突入单位';
         return '无法攻击总部';
       }
       if (a.cat === 'artillery') return '炮兵无法直接攻击总部';
@@ -759,12 +993,14 @@
         dmg: 0, heavyReduced: 0, kills: false, willSluggish: false,
         aaRisk: 0, atIntercept: 0, atFirst: 0, ambushFirst: 0, counterDmg: 0,
         mutual50: false, blockAirSuicide: false, stealthSafe: false,
-        willDie: false, targetDef: 0, remainingDef: 0, atkNow: this.attackPower(a, null)
+        willDie: false, targetDef: 0, remainingDef: 0, atkNow: this.attackPower(a, null),
+        escort: false, selfDef: 0
       };
       if (!target) return null;
       const d = target.kind === 'hq' ? null : this.findUnit(enemyId, target.uid);
       if (target.kind !== 'hq' && !d) return null;
       if (d) { out.targetDef = d.def; out.remainingDef = d.def; }
+      if (d) out.escort = this.escortCandidates(a, d).length > 0;
       // 按真实结算顺序累计伤害；被先手击落时后续火力不会开火。
       let remaining = a.def;
       const interceptLoss = guns => {
@@ -780,20 +1016,20 @@
       if (a.cat === 'air') {
         const aa = this.unitsOf(enemyId).filter(x =>
           this.interceptReady(x) && x.cat !== 'air' && x.cat !== 'navy' &&
-          this.hasTag(x, 'antiair') && this.attackPower(x, a) > 0);
+          this.hasAntiAir(x) && this.attackPower(x, a) > 0);
         out.aaRisk = interceptLoss(aa);
       }
       // 2. 预估敌方总部线反坦拦截
       if (a.cat === 'armor' || a.mech) {
         const atg = this.unitsOf(enemyId).filter(x =>
           this.interceptReady(x) && x.pos && x.pos.owner === enemyId && x.pos.row === 'hq' &&
-          x.cat !== 'air' && x.cat !== 'navy' && this.hasTag(x, 'at') && this.attackPower(x, a) > 0);
+          x.cat !== 'air' && x.cat !== 'navy' && this.hasAntiTank(x) && this.attackPower(x, a) > 0);
         out.atIntercept = interceptLoss(atg);
       }
       if (remaining <= 0) { out.willDie = true; out.prevented = true; return out; }
       if (target.kind === 'hq') {
         const raw = this.attackPower(a, null);
-        out.dmg = (a.cat === 'air' && a.fighter) ? Math.max(1, Math.floor(raw / 2)) : raw;
+        out.dmg = (a.cat === 'air' && this.airRole(a) === 'fighter') ? Math.max(1, Math.floor(raw / 2)) : raw;
         out.kills = out.dmg >= this.S(enemyId).hp;
         out.willDie = (out.aaRisk + out.atIntercept) >= a.def;
         return out;
@@ -810,8 +1046,8 @@
         if (remaining <= 0) { out.willDie = true; out.prevented = true; return out; }
       }
       const rawDmg = this.attackPower(a, d);
-      const isAA = this.hasTag(a, 'antiair') && d.cat === 'air';
-      const isAT = this.hasTag(a, 'at') && (d.cat === 'armor' || d.mech);
+      const isAA = this.hasAntiAir(a) && d.cat === 'air';
+      const isAT = this.hasAntiTank(a) && (d.cat === 'armor' || d.mech);
       if (d.heavyArmor > 0 && (isAA || isAT)) {
         out.heavyReduced = Math.min(rawDmg, d.heavyArmor);
         out.dmg = Math.max(0, rawDmg - d.heavyArmor);
@@ -820,7 +1056,7 @@
       }
       out.kills = out.dmg >= d.def;
       out.remainingDef = Math.max(0, d.def - out.dmg);
-      if (!out.kills && d.cat === 'armor' && d.heavyArmor > 0 && this.hasTag(a, 'at') && out.dmg === 0) {
+      if (!out.kills && d.cat === 'armor' && d.heavyArmor > 0 && this.hasAntiTank(a) && out.dmg === 0) {
         out.willSluggish = true;
       }
       if (a.cat === 'air' && this.hasTag(d, 'blockair')) {
@@ -828,9 +1064,12 @@
       }
       const stealthSnipe = this.isStealthSnipe(a, d);
       out.stealthSafe = stealthSnipe;
-      const canBack = !stealthSnipe && d.cat !== 'artillery' && d.cat !== 'navy' && !d.noattack &&
+      const canBack = !stealthSnipe && a.cat !== 'artillery' && d.cat !== 'artillery' && d.cat !== 'navy' && !d.noattack &&
         this.canTargetCat(d, a) && this.inAttackRange(d, a) && !this.invaderImmune(d, a);
-      const back = canBack ? this.attackPower(d, a) : 0;
+      // 自卫：被敌方战斗机攻击时，反击伤害按自卫数值结算，而非攻击力
+      const selfDefBack = (this.airRole(a) === 'fighter' && (d.selfDef || 0) > 0) ? d.selfDef : 0;
+      out.selfDef = selfDefBack;
+      const back = selfDefBack > 0 ? selfDefBack : (canBack ? this.attackPower(d, a) : 0);
       if (!out.blockAirSuicide && !out.kills) out.counterDmg = Math.max(0, back);
       else if (!out.blockAirSuicide && out.kills && back > 0 && back >= remaining) out.mutual50 = true;
       // willDie 表示必死；50% 临死反击单列 mutual50，不能显示为必死。
@@ -872,7 +1111,17 @@
       if (card.place === 'navy') { add('navy', NAVY_SLOTS); return rows; }
       if (this.mustDeployHQ(card)) { add('hq', HQ_SLOTS); return rows; }
       if (card.place === 'reserve') { add('reserve', COLS); return rows; }
-      // flex：常规步兵，可在预备线 / 总部线
+      // 步兵：不具有【反坦】/【防空】/【突击】时只能部署在预备线；
+      // 【反坦】【防空】步兵已由 mustDeployHQ 强制部署在总部线，拥有【突击】的步兵保留原有预备线/总部线并追加己方前线。
+      if (card.cat === 'infantry') {
+        add('reserve', COLS);
+        if ((card.tags || []).indexOf('assault') >= 0) {
+          add('hq', HQ_SLOTS);
+          add('front', COLS);
+        }
+        return rows;
+      }
+      // flex：其余常规兵种可在预备线 / 总部线
       add('reserve', COLS);
       add('hq', HQ_SLOTS);
       return rows;
@@ -955,6 +1204,7 @@
       S.researched++;
       const card = D.buildCard(S.faction, typeId);
       card.uid = this.newUid();
+      this.prepareCard(sideId, card);
       S.hand.push(card);
       this.log(sideId, '【科技研发】' + this.sideName(sideId) + '消耗 ' + base.pCost + 'P，研发「' + card.name + '」并加入手牌！', 'buff');
       this.ev({ t: 'research', side: sideId, card });
@@ -962,6 +1212,7 @@
     }
 
     makeUnit(sideId, card) {
+      this.prepareCard(sideId, card);
       return {
         uid: this.newUid(),
         cardUid: card.uid,
@@ -975,7 +1226,11 @@
         pCost: card.pCost || 0,
         isResearch: !!card.isResearch,
         fighter: !!card.fighter,
+        role: card.role || (card.cat === 'air' ? (card.fighter ? 'fighter' : 'bomber') : null),
+        selfDef: card.selfDef || 0,
+        striveBonus: card.striveBonus || 0,
         heavyArmor: card.heavyArmor || 0,
+        armorClass: card.armorClass || null,
         attackRule: card.attackRule || null,
         atk: card.atk,
         def: card.def,
@@ -999,6 +1254,7 @@
         striveUsed: false,
         summoned: this.state.turn,
         suppressed: false,
+        _generalApplied: card._generalApplied || null,
         pos: null,
         dead: false
       };
@@ -1007,6 +1263,9 @@
     onDeploy(sideId, u) {
       const S = this.S(sideId);
       const enemyId = this.other(sideId);
+
+      // 租借：拥有【租借】的单位部署时，从援助国同类兵种中随机征调 3 张备选
+      if (this.hasTag(u, 'lease')) this.startLease(sideId, u);
 
       // 协同
       if (this.hasTag(u, 'synergy')) {
@@ -1060,23 +1319,59 @@
         return;
       }
       if (u.typeId === 'engineer') {
-        if (this.frontFallen(sideId)) {
-          this.healHQ(sideId, 3);
-          this.log(sideId, '【工程兵】前线已沦陷，为总部恢复3点生命', 'buff');
-          return;
-        }
         this.state.pending = {
           side: sideId, kind: 'engineer', unitUid: u.uid,
           label: '工程兵：选择一项部署效果',
-          options: [
-            { id: 'trap', label: '布置陷阱', desc: '从全部陷阱卡中选择一张，布置到己方前线（覆盖整条战线）。' },
-            { id: 'repair', label: '维修装甲', desc: '完全修复一个己方装甲或机械化单位。', need: 'repairable' },
-            { id: 'grant_at', label: '赋予反坦', desc: '使一个普通步兵获得【反坦】。', need: 'rifle' },
-            { id: 'upgrade', label: '升级机动步兵', desc: '将一个普通步兵升级为普通机动步兵（可立即行动）。', need: 'rifle' }
-          ]
+          options: this.frontFallen(sideId)
+            ? [
+              { id: 'heal', label: '修复总部', desc: '我方前线被敌军占据，无法布置陷阱：为总部恢复 3 点生命。' },
+              { id: 'repair', label: '维修装甲', desc: '完全修复一个己方装甲或机械化单位。', need: 'repairable' },
+              { id: 'grant_at', label: '赋予反坦', desc: '使一个普通步兵获得【反坦】。', need: 'rifle' },
+              { id: 'upgrade', label: '升级机动步兵', desc: '将一个普通步兵升级为普通机动步兵（可立即行动）。', need: 'rifle' }
+            ]
+            : [
+              { id: 'trap', label: '布置陷阱', desc: '从全部陷阱卡中选择一张，布置到己方前线（覆盖整条战线）。' },
+              { id: 'repair', label: '维修装甲', desc: '完全修复一个己方装甲或机械化单位。', need: 'repairable' },
+              { id: 'grant_at', label: '赋予反坦', desc: '使一个普通步兵获得【反坦】。', need: 'rifle' },
+              { id: 'upgrade', label: '升级机动步兵', desc: '将一个普通步兵升级为普通机动步兵（可立即行动）。', need: 'rifle' }
+            ]
         };
         S.pendingUnit = u;
       }
+    }
+
+    /** 租借：从援助国同兵种随机征调 3 张，交由玩家三选一 */
+    startLease(sideId, u) {
+      const S = this.S(sideId);
+      const aid = S.aid;
+      if (!aid || !u) return false;
+      const roster = (D.FACTIONS[aid] && D.FACTIONS[aid].roster) || [];
+      const types = [];
+      roster.forEach(entry => {
+        const type = entry[0];
+        const base = D.UNIT_TYPES[type];
+        if (!base || base.isResearch) return;
+        if (base.cat !== u.cat) return;
+        if (types.indexOf(type) < 0) types.push(type);
+      });
+      if (!types.length) return false;
+      this.shuffle(types);
+      const cards = types.slice(0, 3).map(type => {
+        const c = D.buildCard(aid, type);
+        c.uid = this.newUid();
+        return c;
+      });
+      this.log(sideId, '【租借】「' + u.name + '」部署：从援助国' + D.FACTIONS[aid].name + '征调 3 张同类兵种装备', 'buff');
+      this.ev({ t: 'ability', unit: u.uid, name: '租借', text: '【租借】' + u.name + ' 征调装备' });
+      this.state.pending = {
+        side: sideId,
+        kind: 'lease',
+        unitUid: u.uid,
+        fromFaction: aid,
+        cards,
+        label: '租借：从援助国「' + D.FACTIONS[aid].name + '」的同类兵种中选择 1 张加入特色手牌'
+      };
+      return true;
     }
 
     frontFallen(sideId) {
@@ -1282,8 +1577,9 @@
       if (u.pos.owner === enemyId && u.pos.row === 'reserve' && u.cat !== 'artillery') {
         hq = true;
       }
-      // 新增规则：战斗机可以在敌方预备线有我方单位的情况下攻击敌方总部（造成一半伤害）
-      if (u.cat === 'air' && u.fighter && !this.airBlocked(sideId)) {
+      // 战斗机与近距支援机可以在敌方预备线有我方突入单位的情况下空袭敌方总部
+      const airRole = this.airRole(u);
+      if (u.cat === 'air' && (airRole === 'fighter' || airRole === 'support') && !this.airBlocked(sideId)) {
         const hasInEnemyReserve = this.B(enemyId, 'reserve').some(x => x && x.side === sideId);
         if (hasInEnemyReserve) hq = true;
       }
@@ -1299,18 +1595,53 @@
       if (!this.canAttack(a)) throw new Error('该单位本回合无法攻击');
       const enemyId = this.other(sideId);
 
+      // 护航：敌方空军攻击我方总部线非战斗机单位时，若我方场上有可用战斗机则强制交战
+      if (target.kind === 'unit') {
+        const escortTarget = this.findUnit(enemyId, target.uid);
+        const fighters = this.escortCandidates(a, escortTarget);
+        if (fighters.length) {
+          const legal = this.legalTargets(sideId, a);
+          if (!legal.units.some(x => x.uid === escortTarget.uid)) throw new Error('无法攻击该目标');
+          if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
+          // 出动即消耗行动与油费：即使被护航拦下，本次出击也已执行
+          a.acted = true; a.ready = false;
+          this.markReloading(a);
+          this.state.pending = {
+            side: escortTarget.side,
+            kind: 'escort',
+            attackerUid: a.uid,
+            targetUid: escortTarget.uid,
+            candidates: fighters.map(f => f.uid),
+            label: '护航：敌方空军来袭，选择一架我方战斗机强制与其交战（双方互相击毁则直接同归于尽）'
+          };
+          return true;
+        }
+      }
+      return this._resolveAttack(sideId, a, target);
+    }
+
+    /** 执行一次攻击结算（护航判定已完成） */
+    _resolveAttack(sideId, a, target, opts) {
+      if (!a || a.dead) return false;
+      const paid = !!(opts && opts.paid);
+      const enemyId = this.other(sideId);
+
       if (target.kind === 'hq') {
-        const legal = this.legalTargets(sideId, a);
-        if (!legal.hq) throw new Error('无法攻击总部');
-        if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
-        a.acted = true; a.ready = false;
-        if (this.usesReload(a)) a.reloadNext = true;
+        if (!paid) {
+          const legal = this.legalTargets(sideId, a);
+          if (!legal.hq) throw new Error('无法攻击总部');
+        }
+        if (!paid) {
+          if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
+          a.acted = true; a.ready = false;
+          this.markReloading(a);
+        }
         this.airReact(sideId, a);
         if (a.dead) { this.checkWin(); return true; }
         this.armorReact(sideId, a);
         if (a.dead) { this.checkWin(); return true; }
         const rawDmg = this.attackPower(a, null);
-        const isAirHq = a.cat === 'air' && a.fighter;
+        const isAirHq = a.cat === 'air' && this.airRole(a) === 'fighter';
         const dmg = isAirHq ? Math.max(1, Math.floor(rawDmg / 2)) : rawDmg;
         this.log(sideId, '「' + a.name + '」' + (isAirHq ? '空袭' : '攻击') + this.sideName(enemyId) + '总部，造成' + dmg + '点伤害' + (isAirHq ? '（半伤）' : '') + '！', 'attack');
         this.state.sides[enemyId].hp -= dmg;
@@ -1322,11 +1653,15 @@
 
       const d = this.findUnit(enemyId, target.uid);
       if (!d) throw new Error('目标不存在');
-      const legal = this.legalTargets(sideId, a);
-      if (!legal.units.some(x => x.uid === d.uid)) throw new Error('无法攻击该目标');
-      if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
-      a.acted = true; a.ready = false;
-      if (this.usesReload(a)) a.reloadNext = true;
+      if (!paid) {
+        const legal = this.legalTargets(sideId, a);
+        if (!legal.units.some(x => x.uid === d.uid)) throw new Error('无法攻击该目标');
+      }
+      if (!paid) {
+        if (!this.pay(sideId, this.fuelCost(sideId, a))) throw new Error('油费不足');
+        a.acted = true; a.ready = false;
+        this.markReloading(a);
+      }
 
       // 1. 防空拦截：敌方空军行动前先承受防空伤害，若击杀则行动无效
       this.airReact(sideId, a);
@@ -1345,7 +1680,10 @@
           const preLabel = ambushFirst ? '伏击' : '反坦先手';
           this.log(enemyId, '【' + preLabel + '】「' + d.name + '」抢先' + (ambushFirst ? '伏击' : '迎击') + '「' + a.name + '」，造成' + preDmg + '点伤害！', 'attack');
           this.ev({ t: 'attack', from: d.uid, to: a.uid, dmg: preDmg, counter: true, text: '【' + preLabel + '】' + d.name + ' ' + (ambushFirst ? '伏击' : '迎击') + ' ' + a.name + ' (-' + preDmg + ')' });
-          this.dealDamage(a, preDmg, ambushFirst ? { kind: 'ambush', attacker: d } : { kind: 'at_first' });
+          const preOpts = ambushFirst ? { kind: 'ambush', attacker: d, p: true } : { kind: 'at_first', attacker: d, p: true };
+          this.dealDamage(a, preDmg, preOpts);
+          // 迟滞：反坦单位抢先迎击重甲装甲且造成 0 伤时同样触发
+          this.maybeSluggishByAT(a, d, preOpts.dealt);
           if (a.dead) {
             this.log(sideId, '「' + a.name + '」被' + preLabel + '摧毁，攻击无效！', 'warn');
             this.checkWin();
@@ -1356,22 +1694,23 @@
 
       // 隐蔽单位在预备线远射正前方战场步兵时，不受到反击伤害
       const stealthSnipe = this.isStealthSnipe(a, d);
-      const canBack = !stealthSnipe && d.cat !== 'artillery' && d.cat !== 'navy' && !d.noattack &&
+      // 炮兵主动发起攻击时，敌方无法反击
+      const canBack = !stealthSnipe && a.cat !== 'artillery' && d.cat !== 'artillery' && d.cat !== 'navy' && !d.noattack &&
         this.canTargetCat(d, a) && this.inAttackRange(d, a) && !this.invaderImmune(d, a);
-      const back = canBack ? this.attackPower(d, a) : 0;
+      // 自卫：被敌方战斗机攻击时，反击伤害按自卫数值结算，而非攻击力
+      const selfDefBack = (this.airRole(a) === 'fighter' && (d.selfDef || 0) > 0) ? d.selfDef : 0;
+      const back = selfDefBack > 0 ? selfDefBack : (canBack ? this.attackPower(d, a) : 0);
 
       const dmg = this.attackPower(a, d);
       this.ev({ t: 'attack', from: a.uid, to: d.uid, dmg, unitCat: a.cat, unitType: a.typeId, text: a.name + (stealthSnipe ? ' 隐蔽狙击 ' : ' 攻击 ') + d.name + ' (-' + dmg + ')' });
       this.log(sideId, '「' + a.name + '」' + (stealthSnipe ? '隐蔽狙击' : '攻击') + '「' + d.name + '」，造成' + dmg + '点伤害' + (stealthSnipe ? '（不受反击）' : ''), 'attack');
-      const dmgOpts = { kind: 'attack', attacker: a, dealt: 0 };
+      const dmgOpts = { kind: 'attack', attacker: a, dealt: 0, p: true };
       this.dealDamage(d, dmg, dmgOpts);
 
       // 迟滞：拥有重甲的装甲单位被反坦单位主动攻击且未受到伤害时，下个回合无法移动
-      if (!d.dead && d.cat === 'armor' && d.heavyArmor > 0 && this.hasTag(a, 'at') && dmgOpts.dealt === 0) {
-        d.sluggishNext = true;
-        this.log(d.side, '【迟滞】「' + d.name + '」被反坦火力阻滞，下个回合无法移动！', 'debuff');
-        this.ev({ t: 'ability', unit: d.uid, name: '迟滞', text: '【迟滞】' + d.name + ' 下回合无法移动！' });
-      }
+      this.maybeSluggishByAT(d, a, dmgOpts.dealt);
+      // 收缴：拥有【收缴】的单位消灭敌方单位时，复制该单位并转为己方阵营加入手牌
+      if (d.dead && this.hasTag(a, 'collection')) this.collectSpoils(sideId, d);
 
       // 制空词条：若防空型海军被敌方空军攻击，消灭该空军
       if (a.cat === 'air' && this.hasTag(d, 'blockair') && !a.dead) {
@@ -1385,18 +1724,24 @@
       if (!a.dead && !d.dead && back > 0) {
         this.log(enemyId, '「' + d.name + '」反击，造成' + back + '点伤害', 'attack');
         this.ev({ t: 'attack', from: d.uid, to: a.uid, dmg: back, counter: true, text: d.name + ' 反击 ' + a.name + ' (-' + back + ')' });
-        this.dealDamage(a, back, { kind: 'attack' });
+        const backOpts = { kind: 'attack', p: true };
+        this.dealDamage(a, back, backOpts);
+        // 迟滞：被反坦单位反击且造成 0 伤时同样触发
+        this.maybeSluggishByAT(a, d, backOpts.dealt);
+        if (a.dead && this.hasTag(d, 'collection')) this.collectSpoils(enemyId, a);
       } else if (!a.dead && d.dead && back > 0 && back >= a.def) {
         if (this.rand() < 0.5) {
           this.log(enemyId, '「' + d.name + '」临死反击，与「' + a.name + '」同归于尽！', 'attack');
           this.ev({ t: 'attack', from: d.uid, to: a.uid, dmg: back, counter: true, mutual: true, text: d.name + ' 与 ' + a.name + ' 同归于尽！' });
-          this.dealDamage(a, back, { kind: 'counter_fatal' });
+          this.dealDamage(a, back, { kind: 'counter_fatal', p: true });
         }
       }
 
       // 奋战：装甲单位攻击击杀敌方单位后，可再次移动并攻击（每回合限一次）
-      if (!a.dead && d.dead && (this.hasTag(a, 'strive') || this.tacticStrive(a)) && !a.striveUsed && !this.state.over) {
-        a.striveUsed = true;
+      if (!a.dead && d.dead && this.striveMax(a) > 0 && a.striveUsed < this.striveMax(a) && !this.state.over) {
+        a.striveUsed++;
+        // 奋战窗口内暂时允许再次行动，但仍保留 reloadNext，最终攻击后图标会再次亮起
+        a.reloading = false;
         a.acted = false; a.ready = true; a.moved = false;
         this.log(sideId, '【奋战】「' + a.name + '」击杀目标，可再次移动并攻击！', 'buff');
         this.ev({ t: 'ability', unit: a.uid, name: '奋战', text: a.name + ' 奋战：击杀后再行动！' });
@@ -1423,6 +1768,32 @@
       };
     }
 
+    /**
+     * 护航交战：我方战斗机强制拦截来袭的敌方战斗机。
+     * 双方互相击毁时不做 50% 判定，直接同归于尽；拦截一旦发生，该次来袭攻击即告无效。
+     */
+    escortDuel(defSide, attacker, fighter, victim) {
+      const atkSide = this.other(defSide);
+      const fighterDmg = this.attackPower(fighter, attacker);
+      const attackerDmg = this.attackPower(attacker, fighter);
+      this.log(defSide, '【护航】「' + fighter.name + '」强行拦截「' + attacker.name + '」！', 'attack');
+      this.ev({ t: 'ability', unit: fighter.uid, name: '护航', text: '【护航】' + fighter.name + ' 拦截 ' + attacker.name });
+      this.ev({ t: 'attack', from: fighter.uid, to: attacker.uid, dmg: fighterDmg, counter: true, text: fighter.name + ' 护航交火 ' + attacker.name + ' (-' + fighterDmg + ')' });
+      this.dealDamage(attacker, fighterDmg, { kind: 'air_duel', attacker: fighter, p: true });
+      if (!attacker.dead) {
+        this.log(atkSide, '「' + attacker.name + '」与护航战机交火，对「' + fighter.name + '」造成' + attackerDmg + '点伤害', 'attack');
+        this.ev({ t: 'attack', from: attacker.uid, to: fighter.uid, dmg: attackerDmg, counter: true, text: attacker.name + ' 迎击 ' + fighter.name + ' (-' + attackerDmg + ')' });
+        this.dealDamage(fighter, attackerDmg, { kind: 'air_duel', p: true });
+      } else if (attackerDmg >= fighter.def) {
+        // 双方攻击均足以击毁对方：强制同归于尽，不进行 50% 存活判定
+        this.log(defSide, '【护航】「' + fighter.name + '」与「' + attacker.name + '」同归于尽！', 'attack');
+        this.ev({ t: 'attack', from: attacker.uid, to: fighter.uid, dmg: attackerDmg, counter: true, mutual: true, text: '【护航】' + fighter.name + ' 与 ' + attacker.name + ' 同归于尽！' });
+        this.destroy(fighter, '护航交战', { p: true });
+      }
+      this.checkWin();
+      return { mutual: attacker.dead && fighter.dead };
+    }
+
     attackPower(a, d) {
       if (!a || a.atkZeroBy) return 0; // 空优效果：攻击力归零直到友方回合结束
       let atk = a.atk;
@@ -1436,6 +1807,8 @@
         const F = this.S(d.side);
         if (F.faction === 'sakura') atk += 1;
       }
+      // 芬兰：极寒猎手（拥有【收缴】的单位攻击力 +1）
+      if (S.faction === 'finland' && this.hasTag(a, 'collection')) atk += 1;
       if (this.tacticAffects(a)) {
         const eff = this.S(a.side).tactic.effect;
         if (eff.atk) atk += eff.atk;
@@ -1444,6 +1817,40 @@
     }
 
     /* ---------------- 伤害 / 死亡 ---------------- */
+    /** 迟滞统一判定：重甲装甲被【反坦】来源（主动攻击 / 被动拦截 / 反击）造成 0 伤时触发 */
+    maybeSluggishByAT(target, source, dealt) {
+      if (!target || target.dead || !source) return false;
+      if (target.cat !== 'armor' || (target.heavyArmor || 0) <= 0) return false;
+      if (!this.hasAntiTank(source)) return false;
+      if (dealt !== 0 || target.sluggishNext) return false;
+      target.sluggishNext = true;
+      // 立即置为迟滞状态：与扫射一致，触发当回合即显示横幅
+      target.sluggish = true;
+      this.log(target.side, '【迟滞】「' + target.name + '」被【反坦】火力阻滞（0 伤），下个回合无法移动！', 'debuff');
+      this.ev({ t: 'ability', unit: target.uid, name: '迟滞', text: '【迟滞】' + target.name + ' 下回合无法移动！' });
+      return true;
+    }
+
+    /** 收缴：将阵亡单位复制为击杀方阵营的卡牌并加入手牌 */
+    collectSpoils(sideId, deadUnit) {
+      if (!deadUnit || !deadUnit.typeId) return false;
+      const S = this.S(sideId);
+      const base = D.UNIT_TYPES[deadUnit.typeId];
+      if (!base) return false;
+      const card = D.buildCard(S.faction, deadUnit.typeId);
+      if (this.nonRifleHandCount(sideId) >= HAND_MAX) {
+        this.log(sideId, '【收缴】特色手牌已满，缴获的「' + deadUnit.name + '」无法入列', 'warn');
+        this.ev({ t: 'burn', side: sideId, count: 1, names: [deadUnit.name], source: 'collection' });
+        return false;
+      }
+      card.uid = this.newUid();
+      this.prepareCard(sideId, card);
+      S.hand.push(card);
+      this.log(sideId, '【收缴】缴获「' + deadUnit.name + '」，以「' + card.name + '」加入特色手牌', 'buff');
+      this.ev({ t: 'draw', side: sideId, card });
+      return true;
+    }
+
     dealDamage(u, amount, opts) {
       if (!u || u.dead) return false;
       opts = opts || {};
@@ -1457,9 +1864,9 @@
       }
       // 重甲减伤：减免等同于重甲数值的反坦 / 防空伤害
       if (u.heavyArmor > 0) {
-        const isAA = opts.kind === 'aa' || (opts.attacker && this.hasTag(opts.attacker, 'antiair') && u.cat === 'air');
+        const isAA = opts.kind === 'aa' || (opts.attacker && this.hasAntiAir(opts.attacker) && u.cat === 'air');
         const isAT = opts.kind === 'at_react' || opts.kind === 'at_first' ||
-          (opts.attacker && this.hasTag(opts.attacker, 'at') && (u.cat === 'armor' || u.mech));
+          (opts.attacker && this.hasAntiTank(opts.attacker) && (u.cat === 'armor' || u.mech));
         if (isAA || isAT) {
           const reduced = Math.max(0, amount - u.heavyArmor);
           if (reduced === 0) {
@@ -1474,26 +1881,29 @@
       opts.dealt = amount;
       u.def -= amount;
       this.ev({ t: 'damage', unit: u.uid, amount, def: u.def });
-      if (u.def <= 0) { this.destroy(u); return true; }
+      if (u.def <= 0) { this.destroy(u, opts.cause, { p: !!opts.p }); return true; }
       return false;
     }
 
-    destroy(u, cause) {
+    destroy(u, cause, opts) {
       if (!u || u.dead) return;
       u.dead = true;
       this.removeUnit(u);
       const fac = u.faction || this.S(u.side).faction;
-      // 0F 填线步兵不洗回 80 张特色牌库
+      // 0F 填线步兵不洗回 60 张特色牌库
       if (u.typeId !== 'rifle') {
         this.S(u.side).discard.push({ uid: u.cardUid || this.newUid(), ...D.buildCard(fac, u.typeId) });
       }
-      // 每消灭 1 个敌方单位，对手获得 1P 研发点（玩家与 AI 均有效）
+      // 研发点：仅【主动攻击】【技能】【反击】造成的击杀才给击杀方 +1P
       const killerSide = this.other(u.side);
       const K = this.S(killerSide);
-      K.p += 1;
+      const gainP = !!(opts && opts.p);
+      if (gainP) K.p += 1;
+      this.state.kills[killerSide] = (this.state.kills[killerSide] || 0) + 1;
       this.ev({ t: 'death', unit: u.uid, cause, name: u.name });
-      this.ev({ t: 'gainP', side: killerSide, amount: 1, total: K.p });
-      this.log(u.side, '「' + u.name + '」被消灭' + (cause ? '（' + cause + '）' : '') + ' · ' + this.sideName(killerSide) + '+1P', 'death');
+      if (gainP) this.ev({ t: 'gainP', side: killerSide, amount: 1, total: K.p });
+      this.log(u.side, '「' + u.name + '」被消灭' + (cause ? '（' + cause + '）' : '') +
+        (gainP ? ' · ' + this.sideName(killerSide) + '+1P' : ' · 无研发点'), 'death');
     }
 
     /* ---------------- 空军 / 装甲 拦截 ---------------- */
@@ -1505,6 +1915,7 @@
     /** 拦截就绪：未装弹、未被压制、本回合尚未开火 */
     interceptReady(u) {
       if (!u || u.dead) return false;
+      if (u.cat === 'air' || u.cat === 'navy') return false;
       if (u.reloading || u.reloadNext || u.suppressed) return false;
       if (u.interceptTurn === this.state.turn) return false;
       return true;
@@ -1513,6 +1924,8 @@
     /** 该单位是否具备被动拦截能力（防空 / 总部线反坦） */
     isInterceptor(u) {
       if (!u || u.dead) return false;
+      // 只有陆军拥有被动拦截；空军/海军即使拥有防空、反坦火力也不会自动拦截
+      if (u.cat === 'air' || u.cat === 'navy') return false;
       if (this.hasTag(u, 'antiair')) return true;
       return this.hasTag(u, 'at') && u.pos && u.pos.row === 'hq';
     }
@@ -1533,7 +1946,7 @@
       // 每个拦截单位每回合最多开火 1 次；装弹 / 被压制期间不拦截
       const aa = this.unitsOf(enemyId).filter(x =>
         this.interceptReady(x) && x.cat !== 'air' && x.cat !== 'navy' &&
-        this.hasTag(x, 'antiair') && this.attackPower(x, u) > 0);
+        this.hasAntiAir(x) && this.attackPower(x, u) > 0);
       aa.forEach(gun => {
         if (u.dead) return;
         const dmg = this.attackPower(gun, u);
@@ -1552,14 +1965,17 @@
       const atGuards = this.unitsOf(enemyId).filter(x =>
         this.interceptReady(x) &&
         x.pos && x.pos.owner === enemyId && x.pos.row === 'hq' &&
-        x.cat !== 'air' && x.cat !== 'navy' && this.hasTag(x, 'at') && this.attackPower(x, u) > 0);
+        x.cat !== 'air' && x.cat !== 'navy' && this.hasAntiTank(x) && this.attackPower(x, u) > 0);
       atGuards.forEach(gun => {
         if (u.dead) return;
         const dmg = this.attackPower(gun, u);
         this.markInterceptorFired(gun);
         this.log(enemyId, '【反坦拦截】总部线「' + gun.name + '」对「' + u.name + '」造成' + dmg + '点伤害', 'attack');
         this.ev({ t: 'attack', from: gun.uid, to: u.uid, dmg, at: true, intercept: true, unitCat: gun.cat, unitType: gun.typeId, text: '【反坦拦截】' + gun.name + ' 拦截 ' + u.name + ' (-' + dmg + ')' });
-        this.dealDamage(u, dmg, { kind: 'at_react' });
+        const reactOpts = { kind: 'at_react' };
+        this.dealDamage(u, dmg, reactOpts);
+        // 迟滞：被总部线【反坦】被动拦截且造成 0 伤时同样触发
+        this.maybeSluggishByAT(u, gun, reactOpts.dealt);
       });
     }
 
@@ -1567,7 +1983,7 @@
     markInterceptorFired(gun) {
       if (!gun) return;
       gun.interceptTurn = this.state.turn;
-      if (this.usesReload(gun)) gun.reloadNext = true;
+      this.markReloading(gun);
     }
 
     /* ---------------- 技能（支持多技能，如近距支援机同时拥有补给与空优） ---------------- */
@@ -1610,17 +2026,28 @@
       const enemyId = this.other(sideId);
 
       if (info.id === 'strafe') {
+        // 扫射：压制敌方步兵/机动步兵，或迟滞敌方轻型/中型装甲
+        const infTargets = this.unitsOf(enemyId).filter(x =>
+          !x.dead && (x.cat === 'infantry' || x.cat === 'mobinf') && !this.hasTag(x, 'stealth'));
+        const armorTargets = this.unitsOf(enemyId).filter(x => this.isLightMediumArmor(x));
+        if (!infTargets.length && !armorTargets.length) throw new Error('没有可扫射的目标');
         if (!this.pay(sideId, info.cost)) throw new Error('油费不足');
         u.acted = true; u.ready = false; u.abilityUsed = true;
+        this.markReloading(u);
         // 防空先手拦截：若击杀则行动无效
         this.airReact(sideId, u);
         if (u.dead) { this.checkWin(); return true; }
-        this.log(sideId, '「' + u.name + '」发动【扫射】，压制敌方前线步兵与机动步兵！', 'ability');
-        this.ev({ t: 'ability', unit: u.uid, name: '扫射', text: u.name + ' 发动【扫射】压制敌方前线！' });
-        const victims = this.unitsOf(enemyId).filter(x =>
-          x.pos && x.pos.row === 'front' && (x.cat === 'infantry' || x.cat === 'mobinf'));
-        victims.forEach(v => this.suppressUnit(v, '扫射'));
-        this.checkWin();
+        this.log(sideId, '「' + u.name + '」发动【扫射】，选择压制步兵或迟滞轻/中型装甲！', 'ability');
+        this.ev({ t: 'ability', unit: u.uid, name: '扫射', text: u.name + ' 发动【扫射】' });
+        this.state.pending = {
+          side: sideId,
+          kind: 'strafe',
+          unitUid: u.uid,
+          targets: infTargets.map(t => t.uid).concat(armorTargets.map(t => t.uid)),
+          suppress: infTargets.map(t => t.uid),
+          sluggish: armorTargets.map(t => t.uid),
+          label: '扫射：点击敌方步兵/机动步兵将其压制，或点击敌方轻/中型装甲将其迟滞'
+        };
         return true;
       }
 
@@ -1656,6 +2083,61 @@
     /* ---------------- 处理选择 ---------------- */
     pending() { return this.state.pending; }
 
+    /**
+     * 跳过当前待处理选择：用于所有弹窗/单位选择的兜底，保证绝不会卡死。
+     * 分类型处理：护航=放弃拦截并继续结算；强制效果=自动选一个合法目标；
+     * 可选效果（维修/补给/反人员/工程兵等）=取消本次附加效果。
+     */
+    skipPending(sideId) {
+      const p = this.state.pending;
+      if (!p) return false;
+      if (p.side !== sideId) throw new Error('不是由你做出选择');
+      try {
+        if (p.kind === 'escort') {
+          // 放弃护航：不选择战斗机，来袭攻击仍按正常流程结算
+          const attacker = this.findUnit(this.other(sideId), p.attackerUid);
+          const victim = this.findUnit(sideId, p.targetUid);
+          this.state.pending = null;
+          this.log(sideId, '放弃【护航】，来袭攻击继续结算', 'warn');
+          this.ev({ t: 'skipPending', side: sideId, kind: p.kind });
+          if (attacker && !attacker.dead && victim && !victim.dead) {
+            this._resolveAttack(this.other(sideId), attacker, { kind: 'unit', uid: victim.uid }, { paid: true });
+          }
+          this.checkWin();
+          return true;
+        }
+        // 已进入不可取消流程的强制效果：由系统选择合法目标
+        if (p.kind === 'strafe' || p.kind === 'snipe') {
+          const targets = (p.targets || []).map(uid => this.findUnit(this.other(sideId), uid))
+            .filter(Boolean);
+          if (targets.length) {
+            targets.sort((a, b) => (b.atk + b.def) - (a.atk + a.def));
+            this.log(sideId, '跳过选择：系统自动选择「' + targets[0].name + '」', 'sys');
+            this.ev({ t: 'skipPending', side: sideId, kind: p.kind, auto: targets[0].uid });
+            return this.choose(sideId, targets[0].uid);
+          }
+        }
+        if (p.kind === 'aoe' || p.kind === 'sweep') {
+          const enemyId = this.other(sideId);
+          const f = this.unitsOnBoardArea(enemyId, 'front').filter(u => u.side === enemyId).length;
+          const r = this.unitsOnBoardArea(enemyId, 'reserve').filter(u => u.side === enemyId).length;
+          this.log(sideId, '跳过选择：系统自动选择' + (f >= r ? '敌方前线' : '敌方预备线'), 'sys');
+          this.ev({ t: 'skipPending', side: sideId, kind: p.kind, auto: f >= r ? 'front' : 'reserve' });
+          return this.choose(sideId, f >= r ? 'front' : 'reserve');
+        }
+        this.state.pending = null;
+        this.log(sideId, '已跳过本次选择', 'sys');
+        this.ev({ t: 'skipPending', side: sideId, kind: p.kind });
+        return true;
+      } catch (e) {
+        // 目标已死亡/无合法目标时同样清空，绝不能让 UI 卡在待选择状态
+        this.state.pending = null;
+        this.log(sideId, '已跳过本次选择（无合法目标）', 'sys');
+        this.ev({ t: 'skipPending', side: sideId, kind: p.kind });
+        return true;
+      }
+    }
+
     choose(sideId, optionId, targetUid) {
       const p = this.state.pending;
       if (!p) throw new Error('当前没有待处理的选择');
@@ -1663,11 +2145,65 @@
       const S = this.S(sideId);
       const enemyId = this.other(sideId);
       const unit = p.unitUid ? this.findUnit(sideId, p.unitUid) : null;
+      if (optionId === 'skip') return this.skipPending(sideId);
 
       const done = () => { this.state.pending = null; };
       const fail = (msg) => { throw new Error(msg); };
 
       switch (p.kind) {
+        case 'lease': {
+          const idx = Number(optionId);
+          const card = (p.cards || [])[idx];
+          if (!card) fail('无效的租借选择');
+          done();
+          if (this.nonRifleHandCount(sideId) >= HAND_MAX) {
+            this.log(sideId, '【租借】特色手牌已满，「' + card.name + '」无法入列', 'warn');
+            return true;
+          }
+          card.uid = this.newUid();
+          this.prepareCard(sideId, card);
+          S.hand.push(card);
+          this.log(sideId, '【租借】获得援助国装备「' + card.name + '」', 'buff');
+          this.ev({ t: 'draw', side: sideId, card });
+          return true;
+        }
+        case 'strafe': {
+          const target = this.findUnit(enemyId, optionId);
+          if (!target || !(p.targets || []).includes(target.uid)) fail('目标无效');
+          done();
+          if ((p.suppress || []).includes(target.uid)) {
+            this.suppressUnit(target, '扫射');
+          } else {
+            // 迟滞：当回合不可移动，并延续到下个回合
+            target.sluggish = true;
+            target.sluggishNext = true;
+            this.log(target.side, '【迟滞】「' + target.name + '」被扫射火力阻滞，本回合与下个回合无法移动！', 'debuff');
+            this.ev({ t: 'ability', unit: target.uid, name: '迟滞', text: '【迟滞】' + target.name + ' 无法移动！' });
+          }
+          this.checkWin();
+          return true;
+        }
+        case 'escort': {
+          // UI 弹窗传入的是字符串 uid，需统一为数字再比对
+          const pickedUid = Number(optionId);
+          if (!isFinite(pickedUid) || (p.candidates || []).indexOf(pickedUid) < 0) fail('无效的护航选择');
+          const attacker = this.findUnit(this.other(p.side), p.attackerUid);
+          const fighter = this.findUnit(p.side, pickedUid);
+          const victim = this.findUnit(p.side, p.targetUid);
+          done();
+          if (!attacker || attacker.dead) return true;
+          if (!fighter || fighter.dead) {
+            if (victim && !victim.dead) this._resolveAttack(this.other(p.side), attacker, { kind: 'unit', uid: victim.uid }, { paid: true });
+            this.checkWin();
+            return true;
+          }
+          this.escortDuel(p.side, attacker, fighter, victim);
+          // 护航拦截成功：无论交战结果如何，该次来袭攻击一律无效
+          this.log(this.other(p.side), '「' + (victim ? victim.name : '目标') + '」受到护航掩护，本次攻击无效！', 'buff');
+          this.ev({ t: 'ability', unit: victim ? victim.uid : 0, name: '护航掩护', text: '【护航】本次攻击无效' });
+          this.checkWin();
+          return true;
+        }
         case 'at_inf': {
           if (optionId === 'skip') { done(); return true; }
           const target = this.findUnit(enemyId, optionId);
@@ -1676,7 +2212,7 @@
           if (this.rand() < 0.5) {
             this.log(sideId, '【反装甲】「' + target.name + '」被命中！', 'attack');
             this.ev({ t: 'ability', unit: unit ? unit.uid : 0, name: '反装甲' });
-            this.dealDamage(target, unit ? unit.atk : 2, { kind: 'ability' });
+            this.dealDamage(target, unit ? unit.atk : 2, { kind: 'ability', p: true });
           } else {
             this.log(sideId, '【反装甲】攻击未能奏效', 'warn');
           }
@@ -1690,10 +2226,10 @@
           done();
           this.log(sideId, '【反坦克炮】轰击「' + target.name + '」', 'attack');
           this.ev({ t: 'ability', unit: unit ? unit.uid : 0, name: '反坦克炮' });
-          const dead = this.dealDamage(target, unit.atk, { kind: 'ability' });
+          const dead = this.dealDamage(target, unit.atk, { kind: 'ability', p: true });
           if (!dead && unit && !unit.dead) {
             this.log(enemyId, '「' + target.name + '」反击反坦克炮，造成' + target.atk + '点伤害', 'attack');
-            this.dealDamage(unit, target.atk, { kind: 'attack' });
+            this.dealDamage(unit, target.atk, { kind: 'attack', p: true });
           }
           this.checkWin();
           return true;
@@ -1770,11 +2306,12 @@
           done();
           this.pay(sideId, this.fuelCost(sideId, unit));
           unit.acted = true; unit.ready = false;
+          this.markReloading(unit);
           this.airReact(sideId, unit);
           if (unit.dead) { this.checkWin(); return true; }
           this.log(sideId, '【坦猎】「' + unit.name + '」锁定「' + t.name + '」并摧毁！', 'ability');
           this.ev({ t: 'ability', unit: unit.uid, name: '坦猎', text: unit.name + ' 坦猎摧毁 ' + t.name });
-          this.destroy(t, '坦猎');
+          this.destroy(t, '坦猎', { p: true });
           this.checkWin();
           return true;
         }
@@ -1785,6 +2322,7 @@
           done();
           this.pay(sideId, this.fuelCost(sideId, unit));
           unit.acted = true; unit.ready = false;
+          this.markReloading(unit);
           this.airReact(sideId, unit);
           if (unit.dead) { this.checkWin(); return true; }
           t.def = t.maxDef;
@@ -1800,6 +2338,7 @@
           done();
           this.pay(sideId, this.fuelCost(sideId, unit));
           unit.acted = true; unit.ready = false;
+          this.markReloading(unit);
           this.airReact(sideId, unit);
           if (unit.dead) { this.checkWin(); return true; }
           t.atkZeroBy = sideId;
@@ -1811,12 +2350,19 @@
           done();
           if (!this.pay(sideId, this.fuelCost(sideId, unit))) fail('油费不足');
           unit.acted = true; unit.ready = false;
-          if (this.usesReload(unit)) unit.reloadNext = true;
+          this.markReloading(unit);
           const row = optionId === 'front' ? 'front' : 'reserve';
           const victims = this.unitsOnBoardArea(enemyId, row).filter(x => x.side === enemyId);
-          this.log(sideId, '【群伤】「' + unit.name + '」炮击' + this.sideName(enemyId) + ROW_CN[row] + '！', 'ability');
+          const friendly = this.unitsOnBoardArea(sideId, row).filter(x => x.side === sideId);
+          this.log(sideId, '【群伤】「' + unit.name + '」炮击' + ROW_CN[row] + '（敌方与友方一同承伤）！', 'ability');
           this.ev({ t: 'ability', unit: unit.uid, name: '群伤', row });
-          victims.forEach(v => this.dealDamage(v, unit.atk, { kind: 'ability' }));
+          victims.forEach(v => this.dealDamage(v, unit.atk, { kind: 'ability', p: true }));
+          friendly.forEach(v => {
+            if (v.dead) return;
+            this.log(sideId, '【群伤】友军「' + v.name + '」在炮火覆盖中受到 ' + unit.atk + ' 点友军伤害', 'debuff');
+            this.ev({ t: 'attack', from: unit.uid, to: v.uid, dmg: unit.atk, friendly: true, text: '【群伤】友伤 ' + v.name + ' (-' + unit.atk + ')' });
+            this.dealDamage(v, unit.atk, { kind: 'ability', p: false });
+          });
           this.checkWin();
           return true;
         }
@@ -1825,7 +2371,7 @@
           const victims = this.unitsOnBoardArea(enemyId, row).filter(x => x.side === enemyId);
           this.log(sideId, '【饱和炮击】覆盖' + this.sideName(enemyId) + ROW_CN[row] + '！', 'ability');
           this.ev({ t: 'ability', name: '饱和炮击', row });
-          victims.forEach(v => this.destroy(v, '饱和炮击'));
+          victims.forEach(v => this.destroy(v, '饱和炮击', { p: true }));
           done();
           if (p.navyCard) S.discard.push(p.navyCard);
           this.checkWin();
@@ -1838,9 +2384,9 @@
           const isAnnihilate = p.navyCard && p.navyCard.effect === 'annihilate';
           this.log(sideId, '【' + (isAnnihilate ? '歼灭指令' : '精确打击') + '】消灭「' + t.name + '」', 'ability');
           this.ev({ t: 'ability', name: isAnnihilate ? '歼灭指令' : '精确打击' });
-          this.destroy(t, isAnnihilate ? '歼灭指令' : '精确打击');
+          this.destroy(t, isAnnihilate ? '歼灭指令' : '精确打击', { p: true });
           done();
-          // 歼灭指令为周期配发的指令卡，不进入 80 张特色牌库循环
+          // 歼灭指令为周期配发的指令卡，不进入 60 张特色牌库循环
           if (p.navyCard && !isAnnihilate) S.discard.push(p.navyCard);
           this.checkWin();
           if (!this.state.over && !p.noEndTurn) this.endTurn(sideId);
@@ -1880,14 +2426,14 @@
       switch (eff) {
         case 'kill_aa': {
           const t = this.unitsOf(enemyId).filter(u => u.navy === 'aa');
-          if (t.length) { this.destroy(t[0], '反潜打击'); }
+          if (t.length) { this.destroy(t[0], '反潜打击', { p: true }); }
           else this.log(sideId, '敌方没有防空型海军', 'warn');
           finish();
           return;
         }
         case 'kill_support': {
           const t = this.unitsOf(enemyId).filter(u => u.navy === 'support');
-          if (t.length) this.destroy(t[0], '破交作战');
+          if (t.length) this.destroy(t[0], '破交作战', { p: true });
           else this.log(sideId, '敌方没有战场支援型海军', 'warn');
           finish();
           return;
@@ -1970,7 +2516,7 @@
           // 10F 密苏里号战列舰：消灭敌方前线与预备线所有装甲与炮兵，下回合+6F并抽3张牌
           const targets = this.unitsOf(enemyId).filter(u =>
             (u.pos.row === 'front' || u.pos.row === 'reserve') && (u.cat === 'armor' || u.cat === 'artillery'));
-          targets.forEach(u => this.destroy(u, '密苏里主炮齐射'));
+          targets.forEach(u => this.destroy(u, '密苏里主炮齐射', { p: true }));
           S.bonusF += 6;
           S.flags.drawBonus = (S.flags.drawBonus || 0) + 3;
           this.log(sideId, '【密苏里号战列舰】摧毁敌方 ' + targets.length + ' 个装甲/炮兵单位，下回合+6F并抽3张牌！', 'buff');
@@ -1996,7 +2542,7 @@
             }
           });
           const victims = this.unitsOf(enemyId).filter(u => u.pos.row === 'front' || u.pos.row === 'reserve');
-          victims.forEach(v => this.dealDamage(v, 3, { kind: 'ability' }));
+          victims.forEach(v => this.dealDamage(v, 3, { kind: 'ability', p: true }));
           S.discard.push(card);
           this.state.pending = null;
           this.log(sideId, '【百团大战总攻令】部署 ' + spawned + ' 名游击精锐，并重创敌军 ' + victims.length + ' 个单位！', 'buff');

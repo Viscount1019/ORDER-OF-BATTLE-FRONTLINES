@@ -70,11 +70,11 @@ console.log('1. 反击与 50% 同归于尽');
 console.log('2. 装甲/炮兵装弹');
 {
   const g = fresh();
-  const t = put(g, 'player', 'mtank', 'front', 0);
+  const t = put(g, 'player', 'td', 'front', 0);
   const d1 = put(g, 'enemy', 'rifle', 'front', 0);
   t.ready = true;
   g.attack('player', t.uid, { kind: 'unit', uid: d1.uid });
-  ok(t.reloadNext === true && !t.reloading, '攻击后标记装弹');
+  ok(t.reloadNext === true && t.reloading === true, '攻击后立即显示装弹（回合同步锁存）');
   g.startTurn('player');
   ok(t.reloading === true, '下一回合进入装弹状态');
   ok(g.canAttack(t) === false, '装弹状态无法攻击');
@@ -123,9 +123,13 @@ console.log('4. 预备线免疫');
   const my = put(g, 'player', 'rifle', 'reserve', 1);
   const invader = put(g, 'enemy', 'rifle', 'reserve', 2);
   const fighter = put(g, 'player', 'fighter', 'hq', 0);
-  my.ready = true; fighter.ready = true;
+  const support = put(g, 'player', 'support', 'hq', 1);
+  my.ready = true; fighter.ready = true; support.ready = true;
   ok(g.legalTargets('player', my).units.some(u => u.uid === invader.uid) === false, '陆军无法攻击突入预备线的敌军');
-  ok(g.legalTargets('player', fighter).units.some(u => u.uid === invader.uid) === true, '空军可以攻击突入预备线的敌军');
+  ok(g.legalTargets('player', fighter).units.some(u => u.uid === invader.uid) === false,
+    '战斗机无法攻击突入预备线的敌军（仅可扫射/空袭总部/打总部线）');
+  ok(g.legalTargets('player', support).units.some(u => u.uid === invader.uid) === true,
+    '近距支援机可以攻击突入预备线的敌军');
 }
 
 /* ---------- 4b. 左右换位与前后换位 ---------- */
@@ -171,7 +175,7 @@ console.log('5. 整线陷阱');
   ok(g.state.frontLock.enemy === true, '铁丝网封锁本回合继续进入前线');
 }
 
-/* ---------- 6. 开局手牌与新抽牌规则（每回合 2 填线 + 2 特色，每 2 回合 1 歼灭） ---------- */
+/* ---------- 6. 开局手牌与新抽牌规则（每回合 2 填线 + 2 特色，每 6 回合 1 歼灭） ---------- */
 console.log('6. 开局手牌与填线步兵');
 {
   const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'dragon', seed: 11, firstSide: 'player' });
@@ -181,15 +185,20 @@ console.log('6. 开局手牌与填线步兵');
   ok(rifles === 4, '第1回合共 4 名 0F 填线步兵（开局 2 + 首回合补给 2，实际 ' + rifles + '）');
   ok(strike === 0, '第1回合尚未配发海军歼灭指令（实际 ' + strike + '）');
   ok(hand.length === 8, '第1回合起手 8 张（4 填线 + 4 特色牌，实际 ' + hand.length + '）');
-  ok(g.S('player').deck.length + g.nonRifleHandCount('player') === 80,
-    '80 张特色牌库（开局抽 2 + 首回合抽 2 后牌库 ' + g.S('player').deck.length + ' 张）');
+  ok(g.S('player').deck.length + g.nonRifleHandCount('player') === 60,
+    '60 张特色牌库（开局抽 2 + 首回合抽 2 后牌库 ' + g.S('player').deck.length + ' 张）');
 
-  g.startTurn('player'); // 第 2 个己方回合
-  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 2 个己方回合配发 1 张海军歼灭指令');
-  g.startTurn('player'); // 第 3 个己方回合
-  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 3 个己方回合不重复配发歼灭指令');
-  g.startTurn('player'); // 第 4 个己方回合
-  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 2, '第 4 个己方回合再配发 1 张海军歼灭指令');
+  const keepRifles = () => { g.S('player').hand = g.S('player').hand.filter(c => c.typeId === 'rifle'); };
+  for (let t = 2; t <= 5; t++) {
+    g.startTurn('player');
+    ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 0,
+      '第 ' + t + ' 个己方回合不配发歼灭指令（每 6 回合 1 张）');
+    keepRifles();
+  }
+  g.startTurn('player'); // 第 6 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 6 个己方回合配发 1 张海军歼灭指令');
+  g.startTurn('player'); // 第 7 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 7 个己方回合不重复配发歼灭指令');
 }
 {
   const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 12 });
@@ -207,12 +216,12 @@ console.log('6. 开局手牌与填线步兵');
     '特色+研发手牌上限 12 张，超出手牌自动弃置并扣减牌库');
 }
 
-/* ---------- 7. 牌库 80 张 ---------- */
+/* ---------- 7. 牌库 60 张 ---------- */
 console.log('7. 牌库容量');
 {
   D.FACTION_ORDER.forEach(f => {
     const deck = D.buildDeck(f);
-    ok(deck.length === 80, D.FACTIONS[f].name + ' 牌库 ' + deck.length + ' 张');
+    ok(deck.length === 60, D.FACTIONS[f].name + ' 牌库 ' + deck.length + ' 张');
   });
 }
 
@@ -232,7 +241,14 @@ console.log('9. 研发点与科技研发');
   const g = fresh('eagle', 'lion');
   const d1 = put(g, 'enemy', 'rifle', 'front', 0);
   g.destroy(d1, '测试');
-  ok(g.S('player').p === 1, '消灭1个敌方单位获得 1P');
+  ok(g.S('player').p === 0, '非攻击/技能/反击的击杀不获得研发点');
+  const k = put(g, 'player', 'elite', 'front', 1);
+  k.ready = true; k.atk = 9;
+  const d2 = put(g, 'enemy', 'rifle', 'front', 1);
+  d2.def = 1; d2.maxDef = 1;
+  g.S('player').f = 99;
+  g.attack('player', k.uid, { kind: 'unit', uid: d2.uid });
+  ok(g.S('player').p === 1, '主动攻击消灭 1 个敌方单位获得 1P');
   g.S('player').p = 4;
   const card = g.research('player', 'eagle_rd1');
   ok(card.name === '精锐装甲掷弹兵' && g.S('player').p === 0 && g.S('player').hand.some(c => c.uid === card.uid),
@@ -303,7 +319,7 @@ console.log('12. 总部线拦截频率');
   const hp1 = t1.def;
   g.move('enemy', t1.uid, { owner: 'enemy', row: 'front', idx: 1 });
   ok(t1.def < hp1, '反坦克炮对第一次装甲移动拦截');
-  ok(gun.reloadNext === true, '拦截后炮兵进入装弹');
+  ok(gun.reloadNext === true && gun.reloading === true, '拦截后炮兵立即进入装弹');
   const hp2 = t2.def;
   g.move('enemy', t2.uid, { owner: 'enemy', row: 'front', idx: 4 });
   ok(t2.def === hp2, '同一回合第二次装甲行动不再被同一门炮拦截');
@@ -345,14 +361,14 @@ console.log('13. 奋战（装甲击杀后再行动）');
   t.ready = true;
   g.attack('player', t.uid, { kind: 'unit', uid: d1.uid });
   ok(d1.dead === true, '首次攻击击杀目标');
-  ok(t.striveUsed === true && t.acted === false && t.ready === true && t.moved === false,
-    '【奋战】触发：攻击行动被重置，可再次移动并攻击');
+  ok(t.striveUsed === 1 && t.acted === false && t.ready === true && t.moved === false && t.reloading === false,
+    '【奋战】触发：攻击行动被重置，奋战窗口内不显示装弹');
   ok(g.legalMoves('player', t).some(m => m.owner === 'player' && m.row === 'front' && m.idx === 1),
     '奋战后可以再次移动');
   g.move('player', t.uid, { owner: 'player', row: 'front', idx: 1 });
   g.attack('player', t.uid, { kind: 'unit', uid: d2.uid });
   ok(d2.dead === true, '奋战后完成第二次击杀');
-  ok(t.acted === true && t.ready === false, '第二次攻击后行动完毕（奋战每回合限一次）');
+  ok(t.acted === true && t.ready === false && t.reloading === true, '第二次攻击后行动完毕并立即装弹（基础奋战每回合一次）');
   g.startTurn('player');
   ok(t.striveUsed === false && t.reloading === true, '下一回合奋战次数重置，装弹规则照常生效');
 }
@@ -369,7 +385,12 @@ console.log('13. 奋战（装甲击杀后再行动）');
 /* ---------- 14. 伏击：狙击小组必定 / 突击步兵与精锐步兵约半数 / 先手击杀则攻击无效 ---------- */
 console.log('14. 伏击词条');
 {
-  ok(Object.keys(D.KEYWORDS).length === 23 && !!D.KEYWORDS.ambush, '词条总数为 23 且包含【伏击】');
+  ok(Object.keys(D.KEYWORDS).length === 32 && !!D.KEYWORDS.ambush && !!D.KEYWORDS.escort && !!D.KEYWORDS.selfdef && !!D.KEYWORDS.assault &&
+    !!D.KEYWORDS.air_at && !!D.KEYWORDS.air_antiair && !!D.KEYWORDS.engineer && !!D.KEYWORDS.collection &&
+    !!D.KEYWORDS.lease && !!D.KEYWORDS.reloading,
+    '词条总数为 32 且包含【伏击】【护航】【自卫】【突击】【空军反坦】【空军防空】【工程】【收缴】【租借】【装弹】');
+  ok((D.KEYWORD_GROUPS.status || []).length === 3 && (D.KEYWORD_GROUPS.skill || []).length === 7,
+    '状态词条 3 条（压制/迟滞/装弹）与技能词条 7 条（群伤/扫射/空优/坦猎/补给/维修/工程）分栏');
   const g = fresh('eagle', 'bear');
   const snp = put(g, 'enemy', 'sniper', 'front', 0);
   ok(g.hasTag(snp, 'ambush'), '狙击小组必定拥有【伏击】');
@@ -508,5 +529,407 @@ console.log('19. 手动弃牌换经费');
   ok(rejected, '手牌未满时禁止继续手动弃牌');
 }
 
+/* ---------- 20. 空军分工 / 扫射 / 护航 / 自卫 / 突击 / 防空炮 ---------- */
+console.log('20. 空军分工与新词条');
+{
+  const g = fresh('eagle', 'bear');
+  const f = put(g, 'player', 'fighter', 'hq', 0);
+  f.ready = true;
+  const front = put(g, 'enemy', 'rifle', 'front', 0);
+  const hqUnit = put(g, 'enemy', 'aagun', 'hq', 0);
+  const navy = put(g, 'enemy', 'navyshell', 'navy', 0);
+  ok(g.hasTag(f, 'escort'), '战斗机拥有【护航】词条');
+  ok(g.legalTargets('player', f).units.some(u => u.uid === front.uid) === false, '战斗机不能攻击战场上的单位');
+  ok(g.legalTargets('player', f).units.some(u => u.uid === hqUnit.uid) === true, '战斗机可以攻击敌方总部线单位');
+  ok(g.legalTargets('player', f).units.some(u => u.uid === navy.uid) === true, '战斗机可以攻击敌方海军线单位');
+  ok(g.whyCannotTarget(f, front).indexOf('战斗机') >= 0, '战斗机攻击战场单位时给出明确原因');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const f = put(g, 'player', 'fighter', 'hq', 1);
+  f.ready = true;
+  const inf = put(g, 'enemy', 'rifle', 'front', 0);
+  const tank = put(g, 'enemy', 'ltank', 'front', 1);
+  const heavy = put(g, 'enemy', 'htank', 'front', 2);
+  g.useAbility('player', f.uid, 'strafe');
+  ok(g.state.pending && g.state.pending.kind === 'strafe', '【扫射】改为选择目标');
+  ok(g.state.pending.suppress.includes(inf.uid) && g.state.pending.sluggish.includes(tank.uid),
+    '扫射可选步兵（压制）与轻型装甲（迟滞）');
+  ok(g.state.pending.targets.indexOf(heavy.uid) < 0, '重型坦克（重甲2）不属于扫射迟滞目标');
+  g.choose('player', tank.uid);
+  ok(tank.sluggish === true && tank.sluggishNext === true, '轻/中型装甲被扫射后进入【迟滞】');
+  ok(inf.suppressed !== true, '未被选中的步兵不受影响');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const f = put(g, 'player', 'fighter', 'hq', 1);
+  f.ready = true;
+  const inf = put(g, 'enemy', 'rifle', 'front', 0);
+  g.useAbility('player', f.uid, 'strafe');
+  g.choose('player', inf.uid);
+  ok(inf.suppressed === true, '扫射也可以压制敌方步兵');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const f = put(g, 'player', 'fighter', 'hq', 0);
+  f.ready = true;
+  const tank = put(g, 'enemy', 'htank', 'front', 0);
+  const sup = put(g, 'enemy', 'support', 'hq', 3);
+  const ships = put(g, 'enemy', 'navyshell', 'navy', 0);
+  const th = put(g, 'player', 'hunter', 'hq', 2); th.ready = true;
+  const sp = put(g, 'player', 'support', 'hq', 3); sp.ready = true;
+  ok(g.hasTag(th, 'selfdef') && th.selfDef === 2, '反坦克功能机拥有【自卫2】');
+  ok(g.hasTag(sp, 'selfdef') && sp.selfDef === 1, '近距支援机一律为【自卫1】');
+  ok(g.legalTargets('player', th).units.some(u => u.uid === tank.uid), '反坦克功能机可以攻击装甲');
+  ok(g.legalTargets('player', th).units.some(u => u.uid === sup.uid) === false, '反坦克功能机不能攻击敌方空军');
+  ok(g.legalTargets('player', sp).units.some(u => u.uid === ships.uid), '近距支援机可以攻击敌方海军');
+  ok(g.legalTargets('player', sp).units.some(u => u.uid === sup.uid) === false, '近距支援机不能攻击敌方空军');
+}
+{
+  /* 自卫：被战斗机攻击时按自卫值反击 */
+  const g = fresh('eagle', 'sakura');
+  const f = put(g, 'player', 'interceptor', 'hq', 0);
+  f.ready = true;
+  const sup = put(g, 'enemy', 'support', 'hq', 1);
+  sup.def = 10; sup.maxDef = 10;
+  const before = f.def;
+  g.attack('player', f.uid, { kind: 'unit', uid: sup.uid });
+  ok(f.def === before - sup.selfDef, '【自卫】反击伤害按自卫数值结算（-' + (before - f.def) + '）');
+}
+{
+  /* 护航：敌方战斗机来袭时强制交战；双方互毁不做 50% 判定 */
+  const g = fresh('eagle', 'sakura');
+  const attacker = put(g, 'player', 'ace_fighter', 'hq', 0);
+  attacker.ready = true;
+  const guard = put(g, 'enemy', 'fighter', 'hq', 0);
+  guard.ready = true;
+  const sup = put(g, 'enemy', 'support', 'hq', 2);
+  g.attack('player', attacker.uid, { kind: 'unit', uid: sup.uid });
+  ok(g.state.pending && g.state.pending.kind === 'escort' && g.state.pending.side === 'enemy',
+    '敌机来袭时由防守方选择护航战斗机');
+  // UI 弹窗传入字符串 uid，引擎需能正确解析
+  g.choose('enemy', String(guard.uid));
+  ok(guard.dead && !attacker.dead, '护航战机与来袭敌机交战（弱机被击落）');
+  ok(g.state.pending === null, '护航结算后不再有待处理选择');
+  ok(sup.def === sup.maxDef, '护航使来袭攻击无效（支援机未受伤）');
+}
+{
+  /* 护航：双方攻击均足以击毁对方时强制同归于尽 */
+  const g = fresh('eagle', 'sakura');
+  const attacker = put(g, 'player', 'fighter', 'hq', 0); attacker.ready = true;
+  const guard = put(g, 'enemy', 'fighter', 'hq', 0); guard.ready = true;
+  const sup = put(g, 'enemy', 'support', 'hq', 2);
+  g.attack('player', attacker.uid, { kind: 'unit', uid: sup.uid });
+  g.choose('enemy', guard.uid);
+  ok(attacker.dead && guard.dead, '护航交战中双方互相击毁时强制同归于尽（不做 50% 判定）');
+  ok(sup.def === sup.maxDef, '同归于尽后支援机依然未受伤');
+}
+{
+  /* 突击：可直接部署到前线 */
+  const g = fresh('eagle', 'bear');
+  const cmd = D.buildCard('eagle', 'commando');
+  ok(cmd.tags.indexOf('assault') >= 0 && cmd.tags.indexOf('stealth') < 0, '突击步兵拥有【突击】且不再拥有【隐蔽】');
+  const rows = g.deployRows('player', cmd);
+  ok(rows.some(r => r.row === 'front'), '突击步兵可直接部署至我方前线');
+  const rifle = D.buildCard('eagle', 'rifle');
+  const rifleRows = g.deployRows('player', rifle);
+  ok(!rifleRows.some(r => r.row === 'front'), '普通步兵不能直接部署到前线');
+  ok(rifleRows.length > 0 && rifleRows.every(r => r.row === 'reserve'),
+    '无【反坦】【防空】【突击】的步兵只能部署在预备线');
+  const atinfRows = g.deployRows('player', D.buildCard('eagle', 'atinf'));
+  ok(atinfRows.length > 0 && atinfRows.every(r => r.row === 'hq'), '【反坦】步兵只能部署在总部线');
+  const aainfRows = g.deployRows('player', D.buildCard('eagle', 'aainf'));
+  ok(aainfRows.length > 0 && aainfRows.every(r => r.row === 'hq'), '【防空】步兵只能部署在总部线');
+  const italyRifleRows = g.deployRows('player', D.buildCard('italy', 'rifle'));
+  ok(italyRifleRows.some(r => r.row === 'front'), '意大利 0F 步兵拥有【突击】，可直接部署至前线');
+}
+{
+  /* 防空炮：仅可主动攻击敌方空军 */
+  const g = fresh('eagle', 'bear');
+  const aa = put(g, 'player', 'aagun', 'hq', 0); aa.ready = true;
+  const inf = put(g, 'enemy', 'rifle', 'front', 0);
+  const air = put(g, 'enemy', 'fighter', 'hq', 0);
+  ok(g.legalTargets('player', aa).units.some(u => u.uid === inf.uid) === false, '防空炮不能主动攻击步兵');
+  ok(g.legalTargets('player', aa).units.some(u => u.uid === air.uid) === true, '防空炮可以主动攻击敌方空军');
+}
+{
+  /* 面板与费用调整 */
+  const g = fresh('eagle', 'bear');
+  const card = (fac, t) => D.buildCard(fac, t);
+  ok(card('eagle', 'navyshell').cost === 8, '炮击型海军部署费用为 8F');
+  ok(card('eagle', 'aagun').fuel === 6 && card('eagle', 'atgun').fuel === 6, '防空炮/反坦克炮油费为 6');
+  ok(card('eagle', 'flak').fuel === 8 && card('eagle', 'rocket').fuel === 8 && card('eagle', 'how').fuel === 8,
+    '重高炮/火箭炮/榴弹炮油费为 8');
+  ok(card('eagle', 'mob').fuel === 1 && card('eagle', 'mech').fuel === 1, '机动步兵标准油费为 1');
+  const mob = card('eagle', 'mob'), mech = card('eagle', 'mech');
+  ok(mob.cost === 2 && mob.atk === 2 && mob.def === 3 && mob.fuel === 1, '普通机动步兵为 2F 2-3-1');
+  ok(mech.cost === 4 && mech.atk === 2 && mech.def === 5 && mech.fuel === 1, '机械化步兵为 4F 2-5-1');
+  const atinf = card('eagle', 'atinf'), aainf = card('eagle', 'aainf');
+  ok(atinf.cost === 2 && atinf.atk === 1 && atinf.def === 3 && atinf.fuel === 1, '反装甲步兵为 2F 1-3-1');
+  ok(aainf.cost === 2 && aainf.atk === 1 && aainf.def === 3 && aainf.fuel === 1, '防空步兵为 2F 1-3-1');
+  const cmd = card('eagle', 'commando'), elite = card('white_eagle', 'elite');
+  ok(cmd.cost === 3 && cmd.atk === 4 && cmd.def === 3 && cmd.fuel === 1, '突击步兵为 3F 4-3-1');
+  ok(elite.cost === 3 && elite.atk === 4 && elite.def === 4 && elite.fuel === 1, '精锐步兵为 3F 4-4-1');
+
+  // 装甲等级：扫射迟滞按 armorClass 判定轻/中型
+  const g2 = fresh('eagle', 'bear');
+  const pz = put(g2, 'player', 'eagle_rd2', 'reserve', 0);
+  const tiger = put(g2, 'player', 'htank', 'reserve', 1);
+  ok(g2.isLightMediumArmor(pz) === true, '研发中型坦克（豹式G型）属于轻/中型装甲，可被扫射迟滞');
+  ok(g2.isLightMediumArmor(tiger) === false, '重型坦克（虎式）不属于轻/中型装甲');
+}
+
+/* ---------- 21. 新改动：空军装弹 / 护航范围 / 陆空词条区分 / 反坦克炮 / 战术轰炸机 / 将领 / 跳过 ---------- */
+console.log('21. 空军装弹、护航与陆空词条区分');
+{
+  const g = fresh('eagle', 'sakura');
+  const f = put(g, 'player', 'fighter', 'hq', 0);
+  const inf = put(g, 'enemy', 'rifle', 'front', 0);
+  f.ready = true;
+  g.useAbility('player', f.uid, 'strafe');
+  ok(g.state.pending && g.state.pending.kind === 'strafe', '战斗机扫射目标选择已进入待选');
+  g.choose('player', inf.uid);
+  ok(f.reloading === true && f.reloadNext === true, '空军使用技能后立即进入装弹');
+  ok(g.canUseAbility('player', f, 'strafe') === false, '装弹期间战斗机无法再次扫射');
+
+  const g2 = fresh('eagle', 'sakura');
+  const guard = put(g2, 'player', 'fighter', 'hq', 0); guard.ready = true; guard.reloading = true;
+  const sup = put(g2, 'player', 'aagun', 'hq', 2);
+  const attacker = put(g2, 'enemy', 'bomber', 'hq', 0); attacker.ready = true;
+  g2.state.active = 'enemy';
+  g2.attack('enemy', attacker.uid, { kind: 'unit', uid: sup.uid });
+  ok(g2.state.pending === null, '装弹中的战斗机无法触发护航');
+}
+{
+  const g = fresh('eagle', 'sakura');
+  const attacker = put(g, 'player', 'bomber', 'hq', 0); attacker.ready = true;
+  const guard = put(g, 'enemy', 'fighter', 'hq', 0); guard.ready = true;
+  const sup = put(g, 'enemy', 'aagun', 'hq', 2);
+  g.attack('player', attacker.uid, { kind: 'unit', uid: sup.uid });
+  ok(g.state.pending && g.state.pending.kind === 'escort',
+    '敌方任意空军攻击我方总部线非战斗机单位时均可触发护航');
+  g.choose('enemy', guard.uid);
+  ok(sup.def === sup.maxDef, '护航触发后该次来袭攻击无效');
+
+  const g2 = fresh('eagle', 'sakura');
+  const atk = put(g2, 'player', 'fighter', 'hq', 0); atk.ready = true;
+  const ef = put(g2, 'enemy', 'fighter', 'hq', 0);
+  put(g2, 'enemy', 'support', 'hq', 2);
+  g2.attack('player', atk.uid, { kind: 'unit', uid: ef.uid });
+  ok(g2.state.pending === null, '攻击敌方战斗机不会触发护航');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const f = put(g, 'player', 'fighter', 'hq', 0);
+  const ai = put(g, 'player', 'aainf', 'hq', 1);
+  const hunter = put(g, 'player', 'hunter', 'hq', 2);
+  ok(g.hasTag(f, 'air_antiair') && !g.hasTag(f, 'antiair'), '空军使用【空军防空】而非陆军【防空】');
+  ok(g.hasTag(hunter, 'air_at') && !g.hasTag(hunter, 'at'), '空军使用【空军反坦】而非陆军【反坦】');
+  ok(g.isInterceptor(f) === false && g.interceptStatus(f) === null, '空军没有被动防空拦截');
+  ok(g.isInterceptor(ai) === true, '陆军防空步兵拥有被动拦截');
+  ok(g.hasAntiAir(f) === true && g.hasAntiTank(hunter) === true, '空军仍可主动攻击对应目标');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const at = put(g, 'player', 'atgun', 'hq', 0); at.ready = true;
+  const mech = put(g, 'enemy', 'mech', 'hq', 2);
+  ok(g.legalTargets('player', at).units.some(u => u.uid === mech.uid),
+    '反坦克炮可主动攻击敌方总部线的机械化步兵');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const b = put(g, 'player', 'bomber', 'hq', 0); b.ready = true;
+  const hqInf = put(g, 'enemy', 'rifle', 'hq', 2);
+  const reserve = put(g, 'enemy', 'rifle', 'reserve', 3);
+  const navy = put(g, 'enemy', 'navyshell', 'navy', 0);
+  const legal = g.legalTargets('player', b).units.map(u => u.uid);
+  ok(legal.includes(hqInf.uid) && legal.includes(reserve.uid) && legal.includes(navy.uid),
+    '战术轰炸机可攻击敌方前线、预备线、总部线与海军线');
+}
+{
+  ok(D.buildCard('eagle', 'htank').fuel === 3, '重型装甲油费为 3');
+}
+
+console.log('22. 将领卡与跳过兜底');
+{
+  const g = fresh('eagle', 'bear');
+  g.setGeneral('player', 'eagle_rommel');
+  const lt = put(g, 'player', 'ltank', 'front', 0);
+  ok(g.striveMax(lt) === 2, '隆美尔使轻型装甲每回合可触发 2 次【奋战】');
+  ok(lt.striveBonus === 1, '将领加成已写入轻型装甲单位');
+
+  const g2 = fresh('bear', 'eagle');
+  g2.setGeneral('player', 'bear_zhukov');
+  const ht = put(g2, 'player', 'htank', 'reserve', 0);
+  ok(g2.hasTag(ht, 'strive'), '朱可夫使重型装甲获得【奋战】');
+
+  const g3 = fresh('lion', 'eagle');
+  g3.setGeneral('player', 'lion_montgomery');
+  const mob = put(g3, 'player', 'mob', 'reserve', 0);
+  const light = put(g3, 'player', 'ltank', 'reserve', 1);
+  ok(mob.def === 4 && light.def === 4, '蒙哥马利使机动步兵与轻型装甲防御力 +1');
+
+  const g4 = fresh('sakura', 'bear');
+  g4.setGeneral('player', 'sakura_yamamoto');
+  const sf = put(g4, 'player', 'fighter', 'hq', 0);
+  ok(g4.hasTag(sf, 'maneuver'), '山本五十六使战斗机获得【机动】');
+
+  const g5 = fresh('dragon', 'sakura');
+  g5.setGeneral('player', 'dragon_xueyue');
+  const inf = put(g5, 'player', 'elite', 'reserve', 0);
+  ok(inf.def === 5, '薛岳使步兵防御力 +1');
+
+  ok(D.FACTION_ORDER.every(fid => D.GENERALS[fid].length === 3), '每个阵营提供 3 张将领卡');
+  ok(D.GENERALS.eagle.some(x => x.id === AI.chooseGeneral(g, 'player', 'hard')), 'AI 可选择合法将领卡');
+
+  const g6 = fresh('eagle', 'bear');
+  const at = put(g6, 'player', 'atgun', 'hq', 0); at.ready = true;
+  const mech = put(g6, 'enemy', 'mech', 'front', 1);
+  g6.state.pending = { side: 'player', kind: 'at_gun', unitUid: at.uid, targets: [mech.uid], label: '测试' };
+  g6.skipPending('player');
+  ok(g6.state.pending === null, '跳过待选择后清空选择状态');
+
+  // 强制型效果：跳过时自动选目标
+  const g7 = fresh('eagle', 'sakura');
+  const fl = put(g7, 'player', 'fighter', 'hq', 0); fl.ready = true;
+  const einf7 = put(g7, 'enemy', 'rifle', 'front', 0);
+  g7.useAbility('player', fl.uid, 'strafe');
+  g7.skipPending('player');
+  ok(g7.state.pending === null && einf7.suppressed === true, '跳过强制型扫射时自动选择合法目标');
+
+  // 护航跳过 = 放弃拦截，来袭攻击继续结算
+  const g8 = fresh('eagle', 'sakura');
+  const b = put(g8, 'player', 'bomber', 'hq', 0); b.ready = true;
+  const guard = put(g8, 'enemy', 'fighter', 'hq', 0); guard.ready = true;
+  const aa = put(g8, 'enemy', 'aagun', 'hq', 2);
+  g8.attack('player', b.uid, { kind: 'unit', uid: aa.uid });
+  ok(g8.state.pending && g8.state.pending.kind === 'escort', '护航待选已生成');
+  g8.skipPending('enemy');
+  ok(g8.state.pending === null && !guard.dead && aa.def < aa.maxDef,
+    '跳过护航视为放弃拦截，来袭攻击继续结算');
+}
+
 console.log('\n结果: ' + pass + ' 通过 / ' + fail + ' 失败');
+/* ---------- 19. v3 新规则：炮兵免反击 / 迟滞扩展 / 群伤友伤 / 研发点来源 ---------- */
+console.log('19. v3 新规则（炮兵/迟滞/群伤/研发点）');
+{
+  const g = fresh('eagle', 'bear');
+  const gun = put(g, 'player', 'atgun', 'hq', 0); gun.ready = true; gun.atk = 3;
+  const tank = put(g, 'enemy', 'mtank', 'front', 0); tank.def = 9; tank.maxDef = 9; tank.heavyArmor = 3;
+  g.attack('player', gun.uid, { kind: 'unit', uid: tank.uid });
+  ok(gun.def === gun.maxDef, '炮兵主动攻击时敌方无法反击');
+  ok(tank.sluggishNext === true, '反坦炮兵 0 伤攻击重甲装甲同样触发【迟滞】');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const guard = put(g, 'player', 'atgun', 'hq', 0); guard.ready = true; guard.atk = 2;
+  const mover = put(g, 'enemy', 'mtank', 'front', 1); mover.ready = true; mover.def = 9; mover.maxDef = 9; mover.heavyArmor = 3;
+  g.state.active = 'enemy';
+  g.move('enemy', mover.uid, { owner: 'enemy', row: 'reserve', idx: 1 });
+  ok(mover.sluggishNext === true, '被【反坦】被动拦截且 0 伤时触发【迟滞】');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const heavy = put(g, 'player', 'mtank', 'front', 0); heavy.ready = true; heavy.def = 9; heavy.maxDef = 9;
+  const at = put(g, 'enemy', 'atinf', 'front', 0); at.atk = 1; at.def = 9; at.maxDef = 9;
+  g.attack('player', heavy.uid, { kind: 'unit', uid: at.uid });
+  ok(heavy.sluggishNext === true, '被【反坦】反击且 0 伤时触发【迟滞】');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const rocket = put(g, 'player', 'rocket', 'hq', 0); rocket.ready = true;
+  const friend = put(g, 'player', 'elite', 'front', 0); friend.def = 6; friend.maxDef = 6;
+  const foe = put(g, 'enemy', 'elite', 'front', 0); foe.def = 6; foe.maxDef = 6;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.choose('player', 'front');
+  ok(friend.def === 3 && foe.def === 3, '【群伤】同时伤害敌方与我方同战线单位（友军伤害）');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const k = put(g, 'player', 'elite', 'front', 0); k.ready = true; k.atk = 9;
+  const v = put(g, 'enemy', 'rifle', 'front', 0); v.def = 1; v.maxDef = 1;
+  g.attack('player', k.uid, { kind: 'unit', uid: v.uid });
+  ok(g.S('player').p === 1, '主动攻击击杀敌方单位获得 1P');
+  const p1 = g.S('player').p;
+  const junk = put(g, 'enemy', 'rifle', 'front', 2);
+  g.destroy(junk);
+  ok(g.S('player').p === p1, '非攻击 / 技能 / 反击的击杀不获得研发点');
+  const p2 = g.S('player').p;
+  const rocket = put(g, 'player', 'rocket', 'hq', 1); rocket.ready = true;
+  const foe2 = put(g, 'enemy', 'rifle', 'front', 3); foe2.def = 1; foe2.maxDef = 1;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.choose('player', 'front');
+  ok(g.S('player').p === p2 + 1, '技能（【群伤】）击杀敌方单位获得 1P');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const intruder = g.makeUnit('enemy', D.buildCard('bear', 'rifle'));
+  g.placeUnit(intruder, 'player', 'front', 0);
+  const eng = put(g, 'player', 'engineer', 'reserve', 0);
+  g.onDeploy('player', eng);
+  const opts = ((g.state.pending && g.state.pending.options) || []).map(o => o.id);
+  ok(g.state.pending && opts.indexOf('trap') < 0 && opts.indexOf('heal') >= 0,
+    '工程兵在我方前线被占时仍触发部署，但无陷阱选项（改为修复总部）');
+  g.state.pending = null;
+}
+{
+  const g = fresh('finland', 'bear');
+  const fin = put(g, 'player', 'rifle', 'front', 0); fin.ready = true; fin.atk = 9;
+  const tank = put(g, 'enemy', 'mtank', 'front', 0); tank.def = 2; tank.maxDef = 2;
+  const n0 = g.nonRifleHandCount('player');
+  g.attack('player', fin.uid, { kind: 'unit', uid: tank.uid });
+  ok(g.nonRifleHandCount('player') === n0 + 1, '【收缴】消灭敌方单位后复制其卡牌加入手牌');
+}
+{
+  const g = fresh('italy', 'lion');
+  g.S('player').aid = 'eagle';
+  const c = D.buildCard('italy', 'lend_inf'); c.uid = g.newUid(); g.S('player').hand.push(c);
+  g.deploy('player', c.uid, { owner: 'player', row: 'reserve', idx: 0 });
+  const p = g.state.pending;
+  ok(p && p.kind === 'lease' && p.cards.length === 3, '【租借】部署后从援助国征调 3 张同类兵种');
+  const before = g.nonRifleHandCount('player');
+  g.choose('player', '0');
+  ok(g.nonRifleHandCount('player') === before + 1, '【租借】三选一后装备加入特色手牌');
+}
+{
+  ok(D.AID_FACTIONS.length === 4 && D.aidCandidates('italy').every(id => D.FACTIONS[id].bloc === 'axis') &&
+    D.aidCandidates('italy').indexOf('italy') < 0, '意大利援助国候选均为轴心国且不含本国');
+  ok(D.FACTION_ORDER.every(fid => (D.RESEARCH[fid] || []).length === 4 && D.getResearchProjects(fid).some(c => c.pCost === 16)),
+    '全部 10 个阵营均提供 4P / 8P / 12P / 16P 四档研发');
+  const g = fresh('italy', 'france');
+  g.S('player').p = 16; g.S('player').hand = [];
+  const card = g.research('player', 'italy_rd4');
+  ok(card.pCost === 16 && card.name === '维内托级战列舰', '意大利 16P 研发可正常研发并加入手牌');
+}
+{
+  [['italy', 0, 4, 0, ['guerrilla', 'assault']], ['france', 1, 3, 0, ['cover']],
+    ['romania', 2, 2, 0, []], ['finland', 3, 1, 1, ['collection']]].forEach(e => {
+    const c = D.buildCard(e[0], 'rifle');
+    const tagsOk = e[4].every(tag => c.tags.indexOf(tag) >= 0);
+    ok(c.atk === e[1] && c.def === e[2] && c.fuel === e[3] && tagsOk,
+      D.FACTIONS[e[0]].name + ' 0F 初始步兵为 ' + e[1] + '/' + e[2] + '/' + e[3] +
+      (e[4].length ? e[4].map(tag => '【' + D.KEYWORDS[tag].n + '】').join('') : ''));
+  });
+}
+
+{
+  /* 【租借】扩充：四个援助阵营的特色步兵获得【租借】 */
+  const leaseFactions = ['italy', 'france', 'romania', 'finland'];
+  const leaseTypes = ['elite', 'commando', 'hmg', 'sniper'];
+  ok(leaseFactions.every(fid => leaseTypes.every(t => D.buildCard(fid, t).tags.indexOf('lease') >= 0)),
+    '意大利/法国/罗马尼亚/芬兰的精锐、突击、重机枪与狙击单位均拥有【租借】');
+}
+{
+  /* AI：0F 填线判定与攻防姿态切换 */
+  const g = fresh('eagle', 'bear');
+  ok(AI.isFillCard(D.buildCard('eagle', 'rifle')) && !AI.isFillCard(D.buildCard('eagle', 'elite')),
+    'AI 将 0F 普通步兵识别为填线单位，特色步兵不视为填线');
+  ok(AI.assessPosture(g, 'player') === 'defend', 'AI 在兵力空虚时选择防守姿态');
+  put(g, 'player', 'htank', 'front', 2);
+  put(g, 'player', 'mtank', 'front', 3);
+  g.S('enemy').hp = 10;
+  ok(AI.assessPosture(g, 'player') === 'attack', 'AI 在兵力占优且敌方总部受损时切换进攻姿态');
+}
+
+console.log('\n最终结果: ' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

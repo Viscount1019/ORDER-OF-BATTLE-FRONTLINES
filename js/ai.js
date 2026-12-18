@@ -1,6 +1,7 @@
 /* =============================================================
  *  《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》AI 对手
- *  next(game, side, difficulty) -> 一个动作 | null（含战术卡 / 前后换位）
+ *  强化版：将领评估 / 费用曲线 / 兵种克制 / 护航风险 / 技能与支援时机
+ *  next(game, side, difficulty) -> 一个动作 | null
  * ============================================================= */
 (function (root) {
   'use strict';
@@ -9,28 +10,37 @@
   const HAND_MAX = (root.Engine && root.Engine.HAND_MAX) || 12;
 
   const DIFF = {
-    easy: { attackBias: 1.4, deployKeep: 0, moveChance: 0.55, ability: 0.5 },
-    normal: { attackBias: 0.6, deployKeep: 1, moveChance: 0.85, ability: 0.85 },
-    hard: { attackBias: 0.15, deployKeep: 1, moveChance: 1, ability: 1 }
+    easy: { attackBias: 0.9, deployKeep: 0, moveChance: 0.62, ability: 0.55, aggression: 0.85, greed: 0.2 },
+    normal: { attackBias: 0.05, deployKeep: 1, moveChance: 1, ability: 1, aggression: 1.0, greed: 1.0 },
+    hard: { attackBias: -0.35, deployKeep: 1.1, moveChance: 1, ability: 1, aggression: 1.18, greed: 1.35 }
   };
+
+  function tag(u, t) { return !!(u && u.tags && u.tags.indexOf(t) >= 0); }
+  function role(game, u) { return game.airRole ? game.airRole(u) : (u && u.role); }
 
   function value(u) {
     if (!u) return 0;
-    let v = u.atk * 1.25 + u.def;
-    if (u.tags.indexOf('cover') >= 0) v += 2;
-    if (u.tags.indexOf('at') >= 0) v += 1.5;
-    if (u.tags.indexOf('maneuver') >= 0) v += 1;
-    if (u.tags.indexOf('aoe') >= 0) v += 3;
-    if (u.tags.indexOf('tankhunt') >= 0) v += 2;
-    if (u.tags.indexOf('stealth') >= 0) v += 1.5;
-    if (u.tags.indexOf('antipersonnel') >= 0) v += 1.5;
-    if (u.tags.indexOf('antiair') >= 0) v += 1.2;
-    if (u.tags.indexOf('ambush') >= 0) v += 2;
-    if (u.heavyArmor) v += u.heavyArmor * 1.4;
+    let v = (u.atk || 0) * 1.35 + (u.maxDef || u.def || 0) * 1.15 + (u.fuel || 0) * 0.18;
+    if (tag(u, 'cover')) v += 2.2;
+    if (tag(u, 'at') || tag(u, 'air_at')) v += 1.5;
+    if (tag(u, 'maneuver')) v += 1;
+    if (tag(u, 'aoe')) v += 3;
+    if (tag(u, 'tankhunt')) v += 2.4;
+    if (tag(u, 'stealth')) v += 1.7;
+    if (tag(u, 'antipersonnel')) v += 1.5;
+    if (tag(u, 'antiair') || tag(u, 'air_antiair')) v += 1.3;
+    if (tag(u, 'ambush')) v += 2.2;
+    if (tag(u, 'strive')) v += 1.3;
+    if (tag(u, 'escort')) v += 1.1;
+    if (tag(u, 'selfdef')) v += (u.selfDef || 1) * 0.4;
+    if (tag(u, 'blockair')) v += 2.6;
+    if (tag(u, 'shelling')) v += 3.4;
+    if (tag(u, 'supply') || tag(u, 'airsup')) v += 1.2;
+    if (u.heavyArmor) v += u.heavyArmor * 1.5;
+    if (u.cat === 'air') v += 1.4;
+    if (u.cat === 'navy' && u.navy === 'support') v += 1.5;
     return v;
   }
-
-  function tag(u, t) { return u && u.tags.indexOf(t) >= 0; }
 
   function airInRoster(faction) {
     const f = D.FACTIONS[faction];
@@ -41,68 +51,259 @@
     }, 0);
   }
 
-  /* ---------------- 部署 ---------------- */
-  function canDeployTo(game, side, card) {
-    return game.deployRows(side, card);
+  function unitCount(game, side, pred) {
+    return game.unitsOf(side).filter(pred).length;
   }
 
-  function pickDeployCell(game, side, card, rows) {
-    // 优先：预备线 > 总部线
-    const order = { reserve: 0, hq: 1 };
-    rows = rows.slice().sort((a, b) => ((order[a.row] || 0) - (order[b.row] || 0)) || (a.idx - b.idx));
-    if (card.navy === 'support') return rows[0];
-    // 装甲/机械化尽量靠中间，便于协同；步兵随意
+  /* 0F 填线步兵：仅在无更合适特色陆军单位时用于填空 */
+  function isFillCard(card) {
+    return !!card && card.cost === 0 && card.cat === 'infantry' && card.typeId === 'rifle';
+  }
+
+  function fieldValue(game, side) {
+    return game.unitsOf(side)
+      .filter(u => u.pos && (u.pos.row === 'front' || u.pos.row === 'reserve'))
+      .reduce((sum, u) => sum + value(u), 0);
+  }
+
+  /* 根据战线压力、兵力对比、总部耐久与入侵情况动态选择进攻 / 防守 */
+  function assessPosture(game, side) {
+    const enemy = game.other(side);
+    const S = game.S(side), E = game.S(enemy);
+    const ownField = fieldValue(game, side);
+    const enemyField = fieldValue(game, enemy);
+    const invader = game.unitsOf(enemy).filter(u => u.pos && u.pos.owner === side).length;
+    const ownInvading = game.unitsOf(side).filter(u => u.pos && u.pos.owner === enemy).length;
+    const ownFront = game.unitsOnBoardArea(side, 'front').filter(u => u.side === side).length;
+    const enemyFront = game.unitsOnBoardArea(enemy, 'front').filter(u => u.side === enemy).length;
+    const ownHp = Math.max(0, S.hp) / Math.max(1, S.maxHp);
+    const enemyHp = Math.max(0, E.hp) / Math.max(1, E.maxHp);
+    let score = (ownField - enemyField) / Math.max(8, ownField + enemyField);
+    score += (ownHp - enemyHp) * 1.4;
+    score += (ownFront - enemyFront) * 0.18;
+    score += ownInvading * 0.45 - invader * 0.8;
+    if (ownFront === 0) score -= 0.9;
+    if (invader > 0) score -= invader * 0.5;
+    if (E.hp <= 14) score += 0.55;
+    if (S.hp <= 14) score -= 0.55;
+    // 我方场面明显占优且总部安全时转为进攻，否则优先稳固防线
+    return score >= 0.28 ? 'attack' : 'defend';
+  }
+
+  /* ---------------- 将领选择 ---------------- */
+  function generalScore(game, side, general) {
+    const S = game.S(side);
+    const pool = S.deck.concat(S.hand);
+    let score = 0;
+    pool.forEach(card => {
+      if (game.generalMatches(card, general.effect.filters)) {
+        score += 0.8 + value(card) * 0.25;
+        if (general.effect.striveBonus) score += (tag(card, 'strive') ? 1.2 : 0.8);
+        if (general.effect.grantTags && general.effect.grantTags.indexOf('strive') >= 0) score += 1.1;
+      }
+    });
+    return score;
+  }
+
+  function chooseGeneral(game, side, diff) {
+    const list = game.generalList(side);
+    if (!list.length) return null;
+    const ranked = list.map(g => ({ id: g.id, s: generalScore(game, side, g) })).sort((a, b) => b.s - a.s);
+    const pick = (diff === 'easy' && game.rand() < 0.35) ? ranked[Math.floor(game.rand() * ranked.length)] : ranked[0];
+    return pick ? pick.id : null;
+  }
+
+  /* ---------------- 部署 ---------------- */
+  function enemyPressure(game, side) {
+    const enemy = game.other(side);
+    return game.unitsOf(enemy).filter(u => u.pos && (u.pos.row === 'front' || u.pos.row === 'reserve')).length;
+  }
+
+  function deployScore(game, side, card, diff, posture) {
+    const S = game.S(side);
+    const enemy = game.other(side);
+    const enemyUnits = game.unitsOf(enemy);
+    const enemyArmor = enemyUnits.filter(u => u.cat === 'armor' || u.mech).length;
+    const enemyAir = enemyUnits.filter(u => u.cat === 'air').length + airInRoster(game.S(enemy).faction) * 0.35;
+    const ownAir = game.countAir(side);
+    const threatened = enemyUnits.some(u => u.pos && u.pos.owner === side);
+    const mode = posture || 'defend';
+    let s = (value(card) + 2) / (card.cost + 1.4);
+
+    // 特色陆军优先：只有没有合适手牌时才轮到 0F 填线步兵
+    const landUnit = card.cat === 'infantry' || card.cat === 'armor' || card.cat === 'mobinf';
+    if (landUnit) s += 1.35;
+    if (card.cat === 'artillery') s += 0.55;
+    if (isFillCard(card)) s -= 9;
+
+    if (card.cat === 'air') {
+      s *= game.airBlocked(side) ? 0.08 : 1.22;
+      if (enemyAir >= 2 && ownAir === 0) s += 1.2;
+      if (unitCount(game, enemy, u => tag(u, 'antiair') || tag(u, 'air_antiair')) >= 2) s *= 0.62;
+      if (mode === 'defend' && enemyAir < 2) s *= 0.72;
+    }
+    if (tag(card, 'antiair') || card.typeId === 'aagun' || card.typeId === 'aainf' || card.typeId === 'aatank') {
+      s += enemyAir >= 1 ? 2.2 : 0.2;
+    }
+    if (tag(card, 'at') || tag(card, 'air_at')) s += enemyArmor >= 1 ? 1.5 : 0.2;
+    if (card.navy === 'shell') s += mode === 'attack' ? 6.5 : 4.5;
+    if (card.navy === 'aa') s += enemyAir >= 2 ? 2.8 : 0.3;
+    if (card.cat === 'navy' && card.navy !== 'shell' && card.navy !== 'aa') s *= 0.62;
+    if ((card.tags || []).indexOf('assault') >= 0) {
+      if (mode === 'attack' && !game.unitAt(side, 'front', 2)) s += 2.0;
+      else s += 0.5;
+    }
+    if (mode === 'attack') {
+      if (tag(card, 'maneuver') || tag(card, 'strive') || tag(card, 'assault')) s += 0.85;
+      if (tag(card, 'cover')) s += 0.35;
+      if (card.cat === 'infantry' && card.cost >= 3) s += 0.55;
+    } else {
+      if (tag(card, 'cover') || tag(card, 'ambush') || tag(card, 'stealth')) s += 0.75;
+      if (card.def >= 4) s += (card.def - 3) * 0.42;
+      if (tag(card, 'maneuver') && card.cost >= 5) s -= 0.25;
+    }
+    if (card.cost <= 2) s += 0.5;
+    if (game.state.turnOf[side] <= 2 && card.cost >= 7) s *= 0.55;
+    if (S.hand.length >= 9) s += 1.0;
+    if (threatened && (card.cat === 'infantry' || card.cat === 'mobinf' || card.cat === 'armor')) s += 1.0;
+    if (diff === 'hard' && game.state.turnOf[side] <= 4 && card.cat === 'air') s += 0.5;
+    s += game.rand() * (diff === 'easy' ? 1.2 : 0.28);
+    return s;
+  }
+
+  function pickDeployCell(game, side, card, rows, posture) {
+    const enemy = game.other(side);
+    if (card.place === 'navy') return rows[0];
+    if (card.place === 'air') {
+      // 空军优先靠边，避免占用总部线中央的卫戍位置
+      return rows.slice().sort((a, b) => Math.abs(b.idx - 3.5) - Math.abs(a.idx - 3.5))[0];
+    }
+    if (game.mustDeployHQ(card)) {
+      return rows.slice().sort((a, b) => Math.abs(b.idx - 3.5) - Math.abs(a.idx - 3.5))[0];
+    }
+    if ((card.tags || []).indexOf('assault') >= 0) {
+      const reserve = rows.filter(r => r.row === 'reserve');
+      if (posture === 'defend' && reserve.length) {
+        return reserve.slice().sort((a, b) => Math.abs(a.idx - 2.5) - Math.abs(b.idx - 2.5))[0];
+      }
+      const front = rows.filter(r => r.row === 'front' && !game.unitAt(side, 'front', r.idx));
+      if (front.length) {
+        const enemyFront = game.B(enemy, 'front');
+        front.sort((a, b) => (enemyFront[b.idx] ? 1 : 0) - (enemyFront[a.idx] ? 1 : 0));
+        return front[0];
+      }
+      if (reserve.length) return reserve[0];
+    }
     if (card.cat === 'armor' || card.cat === 'mobinf') {
-      const mid = rows.slice().sort((a, b) => Math.abs(a.idx - 2.5) - Math.abs(b.idx - 2.5));
-      return mid[0];
+      const reserve = rows.filter(r => r.row === 'reserve');
+      const front = rows.filter(r => r.row === 'front');
+      if (posture === 'attack' && front.length) {
+        const enemyFront = game.B(enemy, 'front');
+        front.sort((a, b) => (enemyFront[b.idx] ? 1 : 0) - (enemyFront[a.idx] ? 1 : 0));
+        return front[0];
+      }
+      const pool = reserve.length ? reserve : rows;
+      return pool.slice().sort((a, b) => Math.abs(a.idx - 2.5) - Math.abs(b.idx - 2.5))[0];
+    }
+    if (card.cat === 'infantry') {
+      const front = rows.filter(r => r.row === 'front');
+      const reserve = rows.filter(r => r.row === 'reserve');
+      if (posture === 'attack' && front.length) {
+        const enemyFront = game.B(enemy, 'front');
+        if (enemyFront.filter(Boolean).length < 3) {
+          front.sort((a, b) => (enemyFront[b.idx] ? 1 : 0) - (enemyFront[a.idx] ? 1 : 0));
+          return front[0];
+        }
+      }
+      if (reserve.length) {
+        // 防守时填线部队优先靠近中央，便于左右支援
+        return reserve.slice().sort((a, b) => Math.abs(a.idx - 2.5) - Math.abs(b.idx - 2.5))[0];
+      }
+      return front[0] || rows[0];
     }
     return rows[0];
   }
 
-  function shouldPlaySupport(game, side, card, diff) {
-    const st = game.state;
+  function chooseDeploy(game, side, diff) {
+    const S = game.S(side);
+    if (S.flags.noDeploy) return null;
+    const d = DIFF[diff] || DIFF.normal;
+    const playable = S.hand.filter(c => c.cost <= S.f && c.navy !== 'support');
+    if (!playable.length) return null;
+
+    const posture = assessPosture(game, side);
+    const readyUnits = game.unitsOf(side).filter(u => u.ready && !u.acted && !u.suppressed);
+    const actionFuel = readyUnits.reduce((sum, u) => sum + Math.min(2, game.fuelCost(side, u)), 0);
+    const reserveF = Math.min(d.deployKeep > 0 ? 5 : 2, Math.ceil(actionFuel * 0.55));
+    const handTight = S.hand.length >= 9;
+
+    const tryDeploy = (cards, minScore) => {
+      const scored = cards.map(c => ({ c, s: deployScore(game, side, c, diff, posture) }))
+        .sort((a, b) => b.s - a.s);
+      for (const item of scored) {
+        if (item.s < minScore && !handTight) continue;
+        const c = item.c;
+        const keep = handTight ? 0 : reserveF;
+        if (S.f - c.cost < keep && !handTight) continue;
+        const rows = game.deployRows(side, c);
+        if (!rows.length) continue;
+        return { type: 'deploy', cardUid: c.uid, target: pickDeployCell(game, side, c, rows, posture) };
+      }
+      return null;
+    };
+
+    // 第一阶段：只部署特色陆军/支援单位；第二阶段才补充 0F 填线步兵。
+    const featured = playable.filter(c => !isFillCard(c));
+    const fillers = playable.filter(isFillCard);
+    const threshold = diff === 'easy' ? 1.6 : (posture === 'attack' ? 0.65 : 0.85);
+    const pick = tryDeploy(featured, threshold) || tryDeploy(fillers, 0);
+    if (pick) return pick;
+    return null;
+  }
+
+  /* ---------------- 海军支援（放在动作末尾，避免提前结束回合） ---------------- */
+  function supportScore(game, side, card) {
+    const S = game.S(side);
     const enemy = game.other(side);
     const enemyUnits = game.unitsOf(enemy);
-    const S = game.S(side);
-    const own = game.S(side);
+    const front = game.unitsOnBoardArea(enemy, 'front').filter(u => u.side === enemy);
+    const reserve = game.unitsOnBoardArea(enemy, 'reserve').filter(u => u.side === enemy);
     switch (card.effect) {
-      case 'sweep': {
-        const front = game.unitsOnBoardArea(enemy, 'front').filter(u => u.side === enemy).length;
-        const reserve = game.unitsOnBoardArea(enemy, 'reserve').filter(u => u.side === enemy).length;
-        return front + reserve >= 3 || (front >= 2 && S.f >= 8);
+      case 'sweep': return (front.length + reserve.length) * 3.2 + front.reduce((s, u) => s + value(u), 0) * 0.18;
+      case 'kill_aa': return enemyUnits.some(u => u.navy === 'aa') && game.countAir(side) > 0 ? 6 : 0;
+      case 'jam': return enemyUnits.length >= 4 ? 5 : 0;
+      case 'airwing': return game.countAir(side) < 4 ? 5.5 : 0;
+      case 'production': return S.hand.length >= 5 ? 7 : 2;
+      case 'dockyard': return game.state.turnOf[side] <= 8 && S.fCapBonus < 4 ? 5 : 0;
+      case 'snipe': {
+        const best = enemyUnits.slice().sort((a, b) => value(b) - value(a))[0];
+        return best ? Math.max(0, value(best) - 4) * 1.3 : 0;
       }
-      case 'kill_aa':
-        return enemyUnits.some(u => u.navy === 'aa') && own.airCap > 0;
-      case 'jam':
-        return enemyUnits.length >= 4;
-      case 'airwing':
-        return game.countAir(side) < 3 && game.unitsOf(enemy).length >= 3;
-      case 'production':
-        return S.hand.length >= 5 || game.state.turnOf[side] >= 5;
-      case 'dockyard':
-        return game.state.turnOf[side] <= 8 && S.fCapBonus < 4;
-      case 'snipe':
-        return enemyUnits.some(u => value(u) >= 9);
-      case 'kill_support':
-        return enemyUnits.some(u => u.navy === 'support');
-      case 'annihilate': {
-        const invaders = game.unitsOf(enemy).filter(u => u.pos.owner === side);
-        return invaders.length > 0;
-      }
-      case 'illustrious': {
-        const enemyAA = enemyUnits.filter(u => tag(u, 'antiair') || u.navy === 'aa').length;
-        return enemyAA >= 1 || game.countAir(side) <= 4;
-      }
+      case 'kill_support': return enemyUnits.some(u => u.navy === 'support') ? 4 : 0;
+      case 'annihilate': return enemyUnits.some(u => u.pos && u.pos.owner === side) ? 12 : 0;
+      case 'illustrious': return game.countAir(side) < 5 ? 8 : 0;
       case 'missouri': {
-        const heavy = enemyUnits.filter(u => (u.pos.row === 'front' || u.pos.row === 'reserve') && (u.cat === 'armor' || u.cat === 'artillery')).length;
-        return heavy >= 1 || S.hand.length <= 6;
+        const high = enemyUnits.filter(u => (u.pos.row === 'front' || u.pos.row === 'reserve') && (u.cat === 'armor' || u.cat === 'artillery')).length;
+        return high * 4 + (S.hand.length <= 6 ? 3 : 0);
       }
       case 'hundred_regiments': {
-        return enemyUnits.filter(u => u.pos.row === 'front' || u.pos.row === 'reserve').length >= 2 || game.unitsOf(side).length <= 6;
+        const land = enemyUnits.filter(u => u.pos.row === 'front' || u.pos.row === 'reserve').length;
+        return land * 2.2 + Math.max(0, 8 - game.unitsOf(side).length) * 0.8;
       }
-      default:
-        return false;
+      default: return 0;
     }
+  }
+
+  function chooseSupport(game, side) {
+    const S = game.S(side);
+    if (S.flags.noDeploy) return null;
+    const supports = S.hand.filter(c => c.navy === 'support' && c.cost <= S.f);
+    if (!supports.length) return null;
+    const ranked = supports.map(c => ({ c, s: supportScore(game, side, c) })).sort((a, b) => b.s - a.s);
+    if (!ranked.length || ranked[0].s < 3.5) return null;
+    const rows = game.deployRows(side, ranked[0].c);
+    if (!rows.length) return null;
+    return { type: 'deploy', cardUid: ranked[0].c.uid, target: rows[0] };
   }
 
   /* ---------------- 研发 ---------------- */
@@ -110,21 +311,16 @@
     const S = game.S(side);
     if (S.p < 4 || game.nonRifleHandCount(side) >= HAND_MAX) return null;
     const projects = D.getResearchProjects(S.faction);
-    if (!projects.length) return null;
-
-    // 根据当前 F 槽位与难度决定是立刻研发 4P 还是攒 8P/12P
     const cap = game.fCap(side);
     const affordable = projects.filter(p => game.canResearch(side, p.typeId));
     if (!affordable.length) return null;
-
-    // 优先选高阶可研发且近期能打得出的项目
     const sorted = affordable.slice().sort((a, b) => b.pCost - a.pCost);
     for (const p of sorted) {
-      if (p.pCost === 12) return { type: 'research', typeId: p.typeId };
-      if (p.pCost === 8 && (cap >= 7 || S.p >= 10 || diff === 'easy')) return { type: 'research', typeId: p.typeId };
+      if (p.pCost >= 16 && (cap >= 14 || S.p >= 16)) return { type: 'research', typeId: p.typeId };
+      if (p.pCost === 12 && (cap >= 9 || S.p >= 12)) return { type: 'research', typeId: p.typeId };
+      if (p.pCost === 8 && (cap >= 7 || S.p >= 8)) return { type: 'research', typeId: p.typeId };
       if (p.pCost === 4) {
-        // 如果已经到了后期且手里 P 接近 8，精锐难度会稍微攒一下
-        if (diff === 'hard' && cap >= 8 && S.p >= 6 && S.p < 8) continue;
+        if (diff === 'hard' && S.p < 6 && cap < 6) continue;
         return { type: 'research', typeId: p.typeId };
       }
     }
@@ -142,107 +338,79 @@
     const actionable = ready.filter(u => game.fuelCost(side, u) <= game.S(side).f &&
       (game.canAttack(u) || game.legalMoves(side, u).length));
     if (!actionable.length) return null;
-    // 至少两单位受益，或单个单位本次行动油费≥2时才有发动价值
     if (ready.length < 2 && (ready[0].fuel < 2) && !(t.effect.strive || t.effect.atk)) return null;
     if (diff === 'easy' && game.rand() < 0.25) return null;
     return { type: 'tactic' };
   }
 
-  function chooseDeploy(game, side, diff) {
-    const S = game.S(side);
-    if (S.flags.noDeploy) return null;
-    const d = DIFF[diff] || DIFF.normal;
-    const playable = S.hand.filter(c => c.cost <= S.f);
-
-    // 海军支援（会结束回合）
-    const support = playable.filter(c => c.navy === 'support');
-    if (support.length && game.state.turnOf[side] >= 2) {
-      for (const c of support) {
-        if (shouldPlaySupport(game, side, c, diff) && (diff !== 'easy' || game.rand() < 0.5)) {
-          const rows = game.deployRows(side, c);
-          if (rows.length) return { type: 'deploy', cardUid: c.uid, target: rows[0] };
-        }
-      }
-    }
-
-    const keep = d.deployKeep + (S.hand.length > 6 ? -1 : 0);
-    const normal = playable.filter(c => c.cat !== 'navy');
-    // 防空海军在敌方有空军时可用；炮击型海军随时优先部署
-    const aaNavy = playable.filter(c => c.navy === 'aa' && game.unitsOf(game.other(side)).some(u => u.cat === 'air'));
-    const shellNavy = playable.filter(c => c.navy === 'shell');
-
-    let pool = normal.concat(aaNavy).concat(shellNavy);
-    if (!pool.length) return null;
-
-    // 便宜且属性高者优先，同时为行动保留油费
-    pool = pool.filter(c => S.f - c.cost >= 0);
-    const readyUnits = game.unitsOf(side).filter(u => u.ready && !u.acted && !u.suppressed);
-    const reserveF = Math.min(6, Math.ceil(readyUnits.length * 1.2));
-    const enemyId = game.other(side);
-    const airThreat = game.unitsOf(enemyId).filter(u => u.cat === 'air').length + airInRoster(game.S(enemyId).faction) * 0.5;
-    const scored = pool.map(c => {
-      let s = (c.atk + c.def + 1) / (c.cost + 1.5);
-      if (c.cat === 'air') s *= (game.airBlocked(side) ? 0.15 : 1.15);
-      if (c.typeId === 'aagun' || c.typeId === 'aainf' || c.typeId === 'aatank') s *= airThreat >= 2 ? 1.65 : 0.75;
-      if (c.navy === 'shell') s += 4.0;
-      if (game.state.turnOf[side] <= 3 && c.cost >= 6) s *= 0.25;
-      s += game.rand() * 0.35;
-      return { c, s };
-    }).sort((a, b) => b.s - a.s);
-
-    for (const item of scored) {
-      const c = item.c;
-      // 保留燃料：不把行动油费花光
-      if (S.f - c.cost < reserveF && S.hand.length < 9) continue;
-      if (S.f - c.cost < 1 && game.state.turnOf[side] > 2 && S.hand.length < 9) continue;
-      const rows = canDeployTo(game, side, c);
-      if (!rows.length) continue;
-      return { type: 'deploy', cardUid: c.uid, target: pickDeployCell(game, side, c, rows) };
-    }
-    return null;
+  /* ---------------- 攻击 ---------------- */
+  function escortRisk(game, side, a, d) {
+    if (!d || !d.pos || d.pos.row !== 'hq' || role(game, d) === 'fighter') return 0;
+    if (!a || a.cat !== 'air') return 0;
+    const cands = game.escortCandidates(a, d);
+    if (!cands.length) return 0;
+    let risk = 3.2;
+    cands.forEach(f => {
+      const fighterDmg = game.attackPower(f, a);
+      const attackerDmg = game.attackPower(a, f);
+      if (attackerDmg >= f.def) risk += 2.2;
+      if (fighterDmg >= a.def) risk += 3.5;
+    });
+    return risk;
   }
 
-  /* ---------------- 攻击 ---------------- */
-  function attackScore(game, side, a, target) {
+  function attackScore(game, side, a, target, posture) {
     const enemy = game.other(side);
-    // 使用引擎顺序预览，避免 AI 与 UI 各自重复一套拦截/减伤规则。
     const preview = game.previewAttack(side, a, target);
     if (!preview || preview.prevented) return -100 - value(a);
+    const mode = posture || 'attack';
     if (target.kind === 'hq') {
       const hp = game.S(enemy).hp;
-      return preview.dmg >= hp ? 1000 : 4 + preview.dmg * 0.6 - (preview.willDie ? value(a) : 0);
+      if (preview.dmg >= hp) return 10000;
+      let s = 3.2 + preview.dmg * 0.75;
+      if (mode === 'attack') s += 2.4;
+      if (preview.willDie) s -= value(a) * 0.9;
+      return s;
     }
     const d = game.findUnit(enemy, target.uid);
     if (!d) return -99;
     const dmg = preview.dmg;
     const kills = preview.kills && !tag(d, 'guerrilla');
-    const stealthSnipe = preview.stealthSafe;
-    const dies = preview.willDie;
     let s = 0;
-    if (kills) s += 4 + value(d) * 0.45;
-    else s += 1.2 + Math.min(dmg, d.def) / Math.max(1, d.def) * 2;
-    if (stealthSnipe) s += 2.2;
-    if (tag(a, 'antipersonnel')) s += 1.0;
-    // 反击风险：若击杀目标，仍有 50% 几率同归于尽；若未击杀，则必定吃反击
-    // 必死与 50% 同归于尽分别计价；先手损耗已经计入预览剩余耐久。
-    if (dies || preview.mutual50) s -= (dies ? 1 : 0.5) * (3 + value(a) * 0.45);
-    if (!kills && !dies) s += 0.5;
-    // 优先击杀关键单位
-    if (kills && (tag(d, 'cover') || tag(d, 'aoe'))) s += 2;
-    if (kills && d.cat === 'armor') s += 1;
+    if (kills) s += 7.2 + value(d) * 0.55;
+    else s += 1.4 + Math.min(dmg, d.def) / Math.max(1, d.def) * 2.6;
+    if (preview.stealthSafe) s += 2.4;
+    if (tag(a, 'antipersonnel')) s += 1.1;
+    if (preview.willSluggish) s += 1.0;
+    if (preview.escort) s -= escortRisk(game, side, a, d);
+    if (preview.mutual50) s -= 0.5 * (value(a) * 0.8 + 1);
+    if (preview.willDie) s -= value(a) * 0.95;
+    if (!kills && !preview.willDie) s += 0.6;
+    if (tag(a, 'strive') && kills && a.striveUsed < game.striveMax(a)) s += 3.6;
+    if (kills && tag(d, 'cover')) s += 2.6;
+    if (kills && tag(d, 'aoe')) s += 2.4;
+    if (kills && (d.cat === 'artillery' || d.cat === 'air')) s += 3.0;
+    if (kills && d.pos && d.pos.row === 'hq') s += 2.2;
     if (kills && tag(d, 'blockair')) s += 3;
-    // 突入我方纵深的敌军必须优先清除
-    if (d.pos.owner === side) s += 4.5;
-    const preLoss = preview.aaRisk + preview.atIntercept + preview.atFirst + (preview.ambushFirst || 0);
-    if (preLoss > 0) s -= 1.2 + Math.min(preLoss, a.def) / Math.max(1, a.def);
-    if (preview.willSluggish) s += 0.8;
+    if (kills && d.cat === 'armor') s += 1;
+    if (d.pos && d.pos.owner === side) s += 5.5;
+    if (mode === 'attack') {
+      if (kills) s += 0.9;
+      if (d.pos && d.pos.owner === enemy && d.pos.row === 'front') s += 0.7;
+    } else if (!kills) {
+      s -= 1.2;
+    }
+    if (preview.aaRisk || preview.atIntercept || preview.atFirst || preview.ambushFirst) {
+      const pre = (preview.aaRisk || 0) + (preview.atIntercept || 0) + (preview.atFirst || 0) + (preview.ambushFirst || 0);
+      s -= 1.4 + Math.min(pre, a.def) / Math.max(1, a.def) * 2.2;
+    }
     return s;
   }
 
   function bestAttack(game, side, diff) {
     const d = DIFF[diff] || DIFF.normal;
-    const enemy = game.other(side);
     const S = game.S(side);
+    const posture = assessPosture(game, side);
     let best = null;
     for (const a of game.unitsOf(side)) {
       if (!game.canAttack(a)) continue;
@@ -252,56 +420,121 @@
       if (legal.hq) candidates.push({ kind: 'hq' });
       legal.units.forEach(u => candidates.push({ kind: 'unit', uid: u.uid }));
       for (const t of candidates) {
-        const s = attackScore(game, side, a, t);
+        const s = attackScore(game, side, a, t, posture);
         if (!best || s > best.s) best = { s, unitUid: a.uid, target: t };
       }
     }
     if (!best) return null;
-    if (best.s < d.attackBias) return null;
-    if (diff === 'easy' && game.rand() < 0.25) return null;
+    // 精锐 AI 也会执行低分但必要的清场/换血；新兵会犹豫
+    const threshold = d.attackBias + (posture === 'attack' ? -0.15 : 0.55);
+    if (best.s < threshold) return null;
+    if (diff === 'easy' && game.rand() < 0.18) return null;
     return { type: 'attack', unitUid: best.unitUid, target: best.target };
   }
 
+  /* ---------------- 技能 ---------------- */
+  function bestAbility(game, side, diff) {
+    const d = DIFF[diff] || DIFF.normal;
+    const S = game.S(side);
+    const enemy = game.other(side);
+    let best = null;
+    const consider = (score, unitUid, abilityId) => {
+      if (!best || score > best.s) best = { s: score, type: 'ability', unitUid, abilityId };
+    };
+    for (const u of game.unitsOf(side)) {
+      const list = game.abilitiesOf ? game.abilitiesOf(u) : [];
+      for (const info of list) {
+        if (!game.canUseAbility(side, u, info.id)) continue;
+        if (S.f < info.cost) continue;
+        if (diff === 'easy' && game.rand() > d.ability) continue;
+        if (S.f - info.cost < 1 && unitCount(game, side, x => game.canAttack(x)) > 0) continue;
+        if (info.id === 'strafe') {
+          const inf = game.unitsOf(enemy).filter(x =>
+            (x.cat === 'infantry' || x.cat === 'mobinf') && !x.suppressed && !tag(x, 'stealth'));
+          const armor = game.unitsOf(enemy).filter(x => game.isLightMediumArmor(x) && !x.sluggish);
+          const bestInf = inf.slice().sort((a, b) => value(b) - value(a))[0];
+          const bestArmor = armor.slice().sort((a, b) => value(b) - value(a))[0];
+          const score = Math.max(bestInf ? value(bestInf) : 0, bestArmor ? value(bestArmor) : 0);
+          if (score >= 4) consider(score + 2.2, u.uid, 'strafe');
+        }
+        if (info.id === 'airsup') {
+          const target = game.unitsOf(enemy).filter(x => !x.atkZeroBy && x.atk >= 4)
+            .sort((a, b) => (b.atk * 2 + value(b)) - (a.atk * 2 + value(a)))[0];
+          if (target) consider(target.atk * 2 + value(target) * 0.3 - 1, u.uid, 'airsup');
+        }
+        if (info.id === 'tankhunt') {
+          const target = game.unitsOf(enemy).filter(x => x.cat === 'armor')
+            .sort((a, b) => value(b) - value(a))[0];
+          if (target && value(target) >= 5) consider(value(target) * 0.9 + 2, u.uid, 'tankhunt');
+        }
+        if (info.id === 'supply') {
+          const target = game.unitsOf(side).filter(x => x !== u && x.def < x.maxDef && value(x) >= 5)
+            .sort((a, b) => (b.maxDef - b.def) * value(b) - (a.maxDef - a.def) * value(a))[0];
+          if (target) consider((target.maxDef - target.def) * 1.4 + value(target) * 0.25, u.uid, 'supply');
+        }
+        if (info.id === 'aoe') {
+          const f = game.unitsOnBoardArea(enemy, 'front').filter(x => x.side === enemy);
+          const r = game.unitsOnBoardArea(enemy, 'reserve').filter(x => x.side === enemy);
+          const vf = f.reduce((s, x) => s + value(x), 0);
+          const vr = r.reduce((s, x) => s + value(x), 0);
+          if (Math.max(vf, vr) >= 8) consider(Math.max(vf, vr) * 0.55 + 2, u.uid, 'aoe');
+        }
+      }
+    }
+    return best;
+  }
+
   /* ---------------- 移动 ---------------- */
-  function hasGoodAttack(game, side, u) {
+  function hasGoodAttack(game, side, u, posture) {
     if (!game.canAttack(u)) return false;
     if (game.fuelCost(side, u) > game.S(side).f) return false;
     const legal = game.legalTargets(side, u);
-    if (legal.hq && attackScore(game, side, u, { kind: 'hq' }) >= 3) return true;
-    return legal.units.some(d => attackScore(game, side, u, { kind: 'unit', uid: d.uid }) >= 3);
+    const hqNeed = posture === 'defend' ? 4.6 : 3.0;
+    const unitNeed = posture === 'defend' ? 4.2 : 3.2;
+    if (legal.hq && attackScore(game, side, u, { kind: 'hq' }, posture) >= hqNeed) return true;
+    return legal.units.some(d => attackScore(game, side, u, { kind: 'unit', uid: d.uid }, posture) >= unitNeed);
   }
 
   function bestMove(game, side, diff) {
     const d = DIFF[diff] || DIFF.normal;
     const S = game.S(side);
     const enemy = game.other(side);
+    const enemyFront = game.B(enemy, 'front');
+    const ownFront = game.B(side, 'front');
+    const posture = assessPosture(game, side);
     let best = null;
     for (const u of game.unitsOf(side)) {
       if (!u.ready || u.acted || u.suppressed || u.moved || u.sluggish) continue;
       if (game.fuelCost(side, u) > S.f) continue;
-      if (hasGoodAttack(game, side, u)) continue;
+      if (hasGoodAttack(game, side, u, posture)) continue;
       const moves = game.legalMoves(side, u);
       if (!moves.length) continue;
       for (const m of moves) {
         let s = 0;
-        if (m.owner === enemy && m.row === 'front') s += u.cat === 'armor' ? 4 : 3.5;   // 突入敌方前线
-        else if (m.owner === enemy && m.row === 'reserve') s += 6;                        // 突破到预备线
-        else if (m.owner === side && m.row === 'front') s += 2.2;                          // 推进前线
-        else if (m.owner === side && m.row === 'reserve' && u.pos.row === 'hq') s += 2.0;  // 总部线部队开赴战场
-        else if (m.owner === side && m.row === 'reserve') s -= 1.5;                        // 后撤
-        else s += 0.4;
-        // 移动后能否攻击
-        s += 0.15 * (u.atk + u.def);
+        if (m.owner === enemy && m.row === 'reserve') s += posture === 'attack' ? 8.4 : 5.0;
+        else if (m.owner === enemy && m.row === 'front') s += posture === 'attack' ? 5.6 : 4.0;
+        else if (m.owner === side && m.row === 'front') s += posture === 'defend' ? 3.6 : 2.4;
+        else if (m.owner === side && m.row === 'reserve' && u.pos.row === 'hq') s += 2.2;
+        else if (m.owner === side && m.row === 'reserve') s += posture === 'defend' ? 0.4 : -1.6;
+        else s += 0.3;
+        if (m.owner === side && m.row === 'front' && !ownFront[m.idx]) s += posture === 'defend' ? 1.5 : 0.8;
+        if (m.owner === enemy && m.row === 'front' && !enemyFront[m.idx]) s += 1.2;
+        if (u.cat === 'armor' || u.cat === 'mobinf') s += posture === 'attack' ? 0.7 : 0.2;
+        if (u.def * 2 <= u.maxDef && m.row === 'front') s -= 5.5;
+        if (u.def * 2 <= u.maxDef && u.pos.row === 'front' && m.row === 'reserve' && m.owner === side) s += posture === 'defend' ? 4.2 : 2.2;
+        if (u.pos.row === 'hq' && m.row === 'reserve') s += posture === 'defend' ? 1.8 : 1.0;
+        if (posture === 'defend' && tag(u, 'cover') && m.owner === side && m.row === 'front') s += 0.8;
+        s += 0.12 * (u.atk + u.def);
         if (!best || s > best.s) best = { s, unitUid: u.uid, target: m };
       }
     }
     if (!best) return null;
-    if (best.s < 0.8) return null;
+    if (best.s < (diff === 'easy' ? 1.3 : (posture === 'defend' ? 0.85 : 0.55))) return null;
     if (diff === 'easy' && game.rand() > d.moveChance) return null;
     return { type: 'move', unitUid: best.unitUid, target: best.target };
   }
 
-  /* ---------------- 前后/左右换位 ---------------- */
+  /* ---------------- 换位 ---------------- */
   function bestSwap(game, side, diff) {
     const S = game.S(side);
     if (S.lastSwapTurn && S.lastSwapTurn === game.state.turnOf[side]) return null;
@@ -314,18 +547,17 @@
         if (!v) continue;
         let score = 0;
         if (u.pos.row === 'front' && s.row === 'reserve') {
-          // 残血单位后撤
-          score = u.def * 2 <= u.maxDef ? 3.2 : -1;
+          score = u.def * 2 <= u.maxDef ? 3.8 : -1.2;
         } else if (u.pos.row === 'reserve' && s.row === 'front') {
-          // 健康单位前推；不要把残血单位送到前线
-          score = u.def * 2 > u.maxDef ? 2.6 : -2;
-          if (v.def * 2 <= v.maxDef) score -= 2.5;
-          if (u.cat === 'armor') score += 0.5;
+          score = u.def * 2 > u.maxDef ? 3.0 : -2.2;
+          if (v.def * 2 <= v.maxDef) score -= 2.8;
+          if (u.cat === 'armor') score += 0.6;
+          if (tag(u, 'strive')) score += 0.5;
         } else {
-          // 左右调整：优先让非掩护单位站到掩护单位旁
           score = 0.2;
-          if (tag(v, 'cover') && !tag(u, 'cover')) score += 1.4;
-          if (tag(u, 'cover') && !tag(v, 'cover')) score += 0.6;
+          if (tag(v, 'cover') && !tag(u, 'cover')) score += 1.5;
+          if (tag(u, 'cover') && !tag(v, 'cover')) score += 0.7;
+          if (tag(u, 'antiair') && !tag(v, 'antiair')) score += 0.3;
         }
         if (!best || score > best.s) best = { s: score, unitUid: u.uid, targetUid: v.uid };
       }
@@ -335,53 +567,34 @@
     return { type: 'swap', unitUid: best.unitUid, targetUid: best.targetUid };
   }
 
-  /* ---------------- 技能 ---------------- */
-  function bestAbility(game, side, diff) {
-    const d = DIFF[diff] || DIFF.normal;
-    const enemy = game.other(side);
-    const S = game.S(side);
-    for (const u of game.unitsOf(side)) {
-      const list = game.abilitiesOf ? game.abilitiesOf(u) : (game.abilityInfo(u) ? [game.abilityInfo(u)] : []);
-      for (const info of list) {
-        if (!game.canUseAbility(side, u, info.id)) continue;
-        if (S.f < info.cost) continue;
-        if (diff === 'easy' && game.rand() > d.ability) continue;
-
-        if (info.id === 'strafe') {
-          const victims = game.unitsOf(enemy).filter(x =>
-            x.pos && x.pos.row === 'front' && (x.cat === 'infantry' || x.cat === 'mobinf') && !x.suppressed && !tag(x, 'stealth'));
-          if (victims.length >= 2) return { type: 'ability', unitUid: u.uid, abilityId: 'strafe' };
-        }
-        if (info.id === 'airsup') {
-          const heavy = game.unitsOf(enemy).filter(x => !x.atkZeroBy && x.atk >= 4);
-          if (heavy.length) return { type: 'ability', unitUid: u.uid, abilityId: 'airsup' };
-        }
-        if (info.id === 'tankhunt') {
-          const targets = game.unitsOf(enemy).filter(x => x.cat === 'armor');
-          if (targets.length && diff !== 'easy') return { type: 'ability', unitUid: u.uid, abilityId: 'tankhunt' };
-        }
-        if (info.id === 'supply') {
-          const targets = game.unitsOf(side).filter(x => x !== u && x.def < x.maxDef && value(x) >= 6 &&
-            (x.cat === 'infantry' || x.cat === 'armor' || x.cat === 'mobinf' || x.cat === 'artillery'));
-          if (targets.length) return { type: 'ability', unitUid: u.uid, abilityId: 'supply' };
-        }
-        if (info.id === 'aoe') {
-          const f = game.unitsOnBoardArea(enemy, 'front').filter(x => x.side === enemy).length;
-          const r = game.unitsOnBoardArea(enemy, 'reserve').filter(x => x.side === enemy).length;
-          if (Math.max(f, r) >= 2 && S.f >= info.cost) return { type: 'ability', unitUid: u.uid, abilityId: 'aoe' };
-        }
-      }
-    }
-    return null;
-  }
-
-  /* ---------------- 处理待选项 ---------------- */
+  /* ---------------- 待选项 ---------------- */
   function resolvePending(game, side, diff) {
     const p = game.state.pending;
     const enemy = game.other(side);
     if (!p) return null;
 
     switch (p.kind) {
+      case 'strafe': {
+        const sup = (p.suppress || []).map(id => game.findUnit(enemy, id)).filter(Boolean);
+        const slu = (p.sluggish || []).map(id => game.findUnit(enemy, id)).filter(Boolean);
+        const bestInf = sup.slice().sort((a, b) => value(b) - value(a))[0];
+        const bestArmor = slu.slice().sort((a, b) => value(b) - value(a))[0];
+        if (bestArmor && (!bestInf || value(bestArmor) > value(bestInf) + 1)) return { type: 'choose', optionId: bestArmor.uid };
+        if (bestInf) return { type: 'choose', optionId: bestInf.uid };
+        if (bestArmor) return { type: 'choose', optionId: bestArmor.uid };
+        return { type: 'choose', optionId: 'skip' };
+      }
+      case 'escort': {
+        const cands = (p.candidates || []).map(id => game.findUnit(side, id)).filter(Boolean);
+        if (!cands.length) return { type: 'choose', optionId: 'skip' };
+        const attacker = game.findUnit(enemy, p.attackerUid);
+        cands.sort((a, b) => {
+          const sa = (attacker ? (a.atk >= attacker.def ? 2 : 0) + (a.def > (attacker.atk - (a.heavyArmor || 0)) ? 2 : 0) : 0) + value(a);
+          const sb = (attacker ? (b.atk >= attacker.def ? 2 : 0) + (b.def > (attacker.atk - (b.heavyArmor || 0)) ? 2 : 0) : 0) + value(b);
+          return sb - sa;
+        });
+        return { type: 'choose', optionId: cands[0].uid };
+      }
       case 'at_inf': {
         const targets = (p.targets || []).map(id => game.findUnit(enemy, id)).filter(Boolean);
         if (!targets.length) return { type: 'choose', optionId: 'skip' };
@@ -393,32 +606,25 @@
         const targets = (p.targets || []).map(id => game.findUnit(enemy, id)).filter(Boolean);
         if (!targets.length || !gun) return { type: 'choose', optionId: 'skip' };
         targets.sort((a, b) => value(b) - value(a));
-        for (const t of targets) {
-          const killsTarget = gun.atk >= t.def;
-          const dies = t.atk >= gun.def;
-          if (killsTarget && !dies) return { type: 'choose', optionId: t.uid };
-          if (killsTarget && dies && value(t) > value(gun)) return { type: 'choose', optionId: t.uid };
-        }
-        return { type: 'choose', optionId: 'skip' };
+        return { type: 'choose', optionId: targets[0].uid };
       }
       case 'engineer': {
-        const damaged = game.unitsOf(side).filter(x => x.cat === 'armor' || (x.cat === 'mobinf' && x.mech)).filter(x => x.def < x.maxDef);
+        const damaged = game.unitsOf(side).filter(x => (x.cat === 'armor' || (x.cat === 'mobinf' && x.mech)) && x.def < x.maxDef);
         const rifles = game.unitsOf(side).filter(x => x.typeId === 'rifle');
-        const armorOnBoard = game.unitsOf(side).filter(x => x.cat === 'armor').length;
-        if (damaged.length && armorOnBoard >= 2) {
+        const riflesNoAt = rifles.filter(x => !game.hasTag(x, 'at'));
+        const canTrap = (p.options || []).some(o => o.id === 'trap');
+        if (damaged.length && game.unitsOf(side).filter(x => x.cat === 'armor').length >= 2) {
           damaged.sort((a, b) => value(b) - value(a));
           return { type: 'choose', optionId: 'repair', targetUid: damaged[0].uid };
         }
-        if (rifles.length && diff !== 'easy') {
+        if (canTrap && rifles.length && diff !== 'easy') {
           rifles.sort((a, b) => b.def - a.def);
           return { type: 'choose', optionId: 'upgrade', targetUid: rifles[0].uid };
         }
-        if (game.S(side).hand.length && diff !== 'easy') {
-          return { type: 'choose', optionId: 'trap' };
-        }
-        const r2 = game.unitsOf(side).filter(x => x.typeId === 'rifle');
-        if (r2.length) return { type: 'choose', optionId: 'grant_at', targetUid: r2[0].uid };
-        return { type: 'choose', optionId: 'trap' };
+        if (canTrap && game.S(side).hand.length && diff !== 'easy') return { type: 'choose', optionId: 'trap' };
+        if (riflesNoAt.length) return { type: 'choose', optionId: 'grant_at', targetUid: riflesNoAt[0].uid };
+        if ((p.options || []).some(o => o.id === 'heal')) return { type: 'choose', optionId: 'heal' };
+        return { type: 'choose', optionId: 'skip' };
       }
       case 'engineer_trap': {
         const armor = game.unitsOf(enemy).filter(u => u.cat === 'armor').length;
@@ -438,34 +644,36 @@
         targets.sort((a, b) => (b.maxDef - b.def) * value(b) - (a.maxDef - a.def) * value(a));
         return { type: 'choose', optionId: targets[0].uid };
       }
-      case 'tankhunt': {
-        const targets = (p.targets || []).map(id => game.findUnit(enemy, id)).filter(Boolean);
+      case 'tankhunt':
+      case 'supply':
+      case 'snipe':
+      case 'suppress_inf':
+      case 'airsup': {
+        const targets = (p.targets || []).map(id => game.findUnit(p.kind === 'supply' ? side : enemy, id)).filter(Boolean);
         if (!targets.length) return { type: 'choose', optionId: 'skip' };
-        targets.sort((a, b) => value(b) - value(a));
-        return { type: 'choose', optionId: targets[0].uid };
-      }
-      case 'supply': {
-        const targets = (p.targets || []).map(id => game.findUnit(side, id)).filter(Boolean);
-        if (!targets.length) return { type: 'choose', optionId: 'skip' };
-        targets.sort((a, b) => (b.maxDef - b.def) * value(b) - (a.maxDef - a.def) * value(a));
+        if (p.kind === 'airsup') targets.sort((a, b) => (b.atk * 2 + value(b)) - (a.atk * 2 + value(a)));
+        else if (p.kind === 'supply') targets.sort((a, b) => (b.maxDef - b.def) * value(b) - (a.maxDef - a.def) * value(a));
+        else targets.sort((a, b) => value(b) - value(a));
         return { type: 'choose', optionId: targets[0].uid };
       }
       case 'aoe':
       case 'sweep': {
-        const f = game.unitsOnBoardArea(enemy, 'front').filter(x => x.side === enemy).reduce((s, u) => s + value(u), 0);
-        const r = game.unitsOnBoardArea(enemy, 'reserve').filter(x => x.side === enemy).reduce((s, u) => s + value(u), 0);
+        const f = game.unitsOnBoardArea(enemy, 'front').filter(x => x.side === enemy).reduce((s, u) => s + value(u), 0) -
+          game.unitsOnBoardArea(side, 'front').filter(x => x.side === side).reduce((s, u) => s + value(u), 0);
+        const r = game.unitsOnBoardArea(enemy, 'reserve').filter(x => x.side === enemy).reduce((s, u) => s + value(u), 0) -
+          game.unitsOnBoardArea(side, 'reserve').filter(x => x.side === side).reduce((s, u) => s + value(u), 0);
         return { type: 'choose', optionId: f >= r ? 'front' : 'reserve' };
       }
-      case 'snipe':
-      case 'suppress_inf':
-      case 'airsup': {
-        const targets = (p.targets || []).map(id => game.findUnit(enemy, id)).filter(Boolean);
-        if (!targets.length) return { type: 'choose', optionId: 'skip' };
-        targets.sort((a, b) => (p.kind === 'airsup' ? b.atk - a.atk : value(b) - value(a)));
-        return { type: 'choose', optionId: targets[0].uid };
+      case 'lease': {
+        const cards = p.cards || [];
+        if (!cards.length) return { type: 'choose', optionId: 'skip' };
+        const score = c => (c.atk || 0) * 2 + (c.def || 0) + (c.fuel > 0 ? 0.5 : 0) - (c.cost || 0) * 0.3;
+        let best = 0;
+        cards.forEach((c, i) => { if (score(c) > score(cards[best])) best = i; });
+        return { type: 'choose', optionId: String(best) };
       }
       default:
-        return null;
+        return { type: 'choose', optionId: 'skip' };
     }
   }
 
@@ -473,8 +681,8 @@
   function next(game, side, diff) {
     const st = game.state;
     if (st.over) return null;
+    if (st.pending) return resolvePending(game, st.pending.side, diff);
     if (st.active !== side) return null;
-    if (st.pending) return resolvePending(game, side, diff);
 
     const a0 = chooseResearch(game, side, diff);
     if (a0) return a0;
@@ -490,9 +698,11 @@
     if (aSwap) return aSwap;
     const a4 = bestMove(game, side, diff);
     if (a4) return a4;
+    const aS = chooseSupport(game, side);
+    if (aS) return aS;
     return { type: 'end' };
   }
 
-  root.AI = { next, value, DIFF };
+  root.AI = { next, resolvePending, value, DIFF, chooseGeneral, generalScore, chooseSupport, assessPosture, isFillCard };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.AI;
 })(typeof window !== 'undefined' ? window : globalThis);

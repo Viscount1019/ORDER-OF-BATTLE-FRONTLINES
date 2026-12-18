@@ -15,7 +15,7 @@ function applyAction(g, side, act) {
     case 'move': return g.move(side, act.unitUid, act.target);
     case 'swap': return g.swap(side, act.unitUid, act.targetUid);
     case 'attack': return g.attack(side, act.unitUid, act.target);
-    case 'ability': return g.useAbility(side, act.unitUid);
+    case 'ability': return g.useAbility(side, act.unitUid, act.abilityId);
     case 'choose': return g.choose(side, act.optionId, act.targetUid);
     case 'research': return g.research(side, act.typeId);
     case 'tactic': return g.activateTactic(side);
@@ -37,13 +37,19 @@ function sig(a) {
 
 function playGame(f1, f2, seed, diff) {
   const g = new Engine.Game({ playerFaction: f1, enemyFaction: f2, seed, playerName: f1, enemyName: f2 });
+  // 与实际对局一致：双方按难度自动选择将领
+  ['player', 'enemy'].forEach(side => {
+    const gid = AI.chooseGeneral(g, side, diff);
+    if (gid) g.setGeneral(side, gid, true);
+  });
   let steps = 0;
   let lastSig = '';
   let repeat = 0;
   const stats = { actions: 0, attacks: 0, deploys: 0, errors: [] };
   while (!g.state.over && steps < 4000) {
     steps++;
-    const side = g.state.active;
+    // 【护航】等待处理时由防守方做出选择，可能不是当前行动方
+    const side = g.state.pending ? g.state.pending.side : g.state.active;
     let act;
     try {
       act = AI.next(g, side, diff);
@@ -76,7 +82,8 @@ function playGame(f1, f2, seed, diff) {
 
 function main() {
   const diff = process.argv[2] || 'normal';
-  const gamesPer = +(process.argv[3] || 30);
+  // 10 阵营两两对阵共 90 组，每组 4 局 = 360 场；可用第二个参数覆盖每组局数
+  const gamesPer = +(process.argv[3] || 4);
   let total = 0, wins = { player: 0, enemy: 0, draw: 0, none: 0 };
   let turns = 0, errors = 0;
   let attacks = 0, deploys = 0, hpSum = 0;
@@ -114,7 +121,7 @@ function main() {
       }
     }
   }
-  console.log('对局数:', total, ' 用时:', ((Date.now() - t0) / 1000).toFixed(1) + 's');
+  console.log('对局数:', total, total === 360 ? '（标准 360 场）' : '', ' 用时:', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   console.log('平均回合:', (turns / total).toFixed(1), '（约', (turns / total / 2).toFixed(1), '轮）',
     ' 平均部署:', (deploys / total).toFixed(1), ' 平均攻击:', (attacks / total).toFixed(1),
     ' 残血合计:', (hpSum / total).toFixed(1));

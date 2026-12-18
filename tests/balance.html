@@ -2,15 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>战斗序列：战线 · 六国胜率与规则自动测试</title>
+<title>战斗序列：战线 · 十阵营 360 场胜率与规则自动测试</title>
 <style>
   body { background: #101512; color: #eee8da; font: 13px/1.6 Consolas, monospace; padding: 20px; }
   pre { background: #18201b; border: 1px solid #334239; padding: 14px; border-radius: 8px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
-<h2>战斗序列：战线 · 六国胜率与规则验证报告</h2>
-<pre id="out">正在运行测试与 180 场六国 AI 自动对战模拟，请稍候...</pre>
+<h2>战斗序列：战线 · 十阵营 360 场胜率与规则验证报告</h2>
+<pre id="out">正在运行测试与 360 场十阵营 AI 自动对战模拟，请稍候...</pre>
 <script src="../js/data.js"></script>
 <script src="../js/engine.js"></script>
 <script src="../js/ai.js"></script>
@@ -33,7 +33,7 @@
   D.FACTION_ORDER.forEach(f => {
     const deck = D.buildDeck(f);
     const hasRifle = deck.some(c => c.typeId === 'rifle');
-    ok(deck.length === 80 && !hasRifle, D.FACTIONS[f].name + '（' + D.FACTIONS[f].code + '）牌库 80 张（不含0F填线步兵）');
+    ok(deck.length === 60 && !hasRifle, D.FACTIONS[f].name + '（' + D.FACTIONS[f].code + '）牌库 60 张（不含0F填线步兵）');
   });
 
   // 去除初始总部左右防空/反坦步兵 & 0F步兵词条 & 满手牌自动弃牌减2牌库
@@ -61,16 +61,17 @@
   // 重甲减伤 + 迟滞状态 + 三类炮兵专属主动攻击限制 + 多模板反坦功能机
   {
     const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'lion', seed: 99 });
+    g.state.active = 'player'; g.state.pending = null;
     g.S('player').f = 20; g.S('enemy').f = 20;
     const htank = g.makeUnit('enemy', D.buildCard('lion', 'htank')); // 重甲2
-    const atinf = g.makeUnit('player', D.buildCard('eagle', 'atinf')); // 2攻反坦
+    const atinf = g.makeUnit('player', D.buildCard('eagle', 'atinf')); // 1攻反坦（2F 1-3-1）
     atinf.ready = true;
     g.placeUnit(atinf, 'player', 'front', 0);
     g.placeUnit(htank, 'enemy', 'front', 0);
     const hpBefore = htank.def;
     g.attack('player', atinf.uid, { kind: 'unit', uid: htank.uid });
     ok(htank.def === hpBefore && htank.sluggishNext === true,
-      '重甲2格挡2攻反坦伤害（0伤），并触发【迟滞】（下回合无法移动）');
+      '重甲2格挡1攻反坦伤害（0伤），并触发【迟滞】（下回合无法移动）');
 
     const aagun = g.makeUnit('player', D.buildCard('eagle', 'aagun')); aagun.ready = true;
     const atgun = g.makeUnit('player', D.buildCard('eagle', 'atgun')); atgun.ready = true;
@@ -82,10 +83,10 @@
     const eair = g.makeUnit('enemy', D.buildCard('lion', 'hunter_heavy')); // 重甲2空军
     g.placeUnit(einf, 'enemy', 'front', 3); // 不与重坦相邻，避免受重坦掩护影响测试
     g.placeUnit(eair, 'enemy', 'hq', 0);
-    ok(g.legalTargets('player', aagun).units.some(u => u.uid === einf.uid) && !g.legalTargets('player', aagun).units.some(u => u.uid === htank.uid),
-      '防空炮仅可主动攻击战场上的步兵/机动步兵');
+    ok(!g.legalTargets('player', aagun).units.some(u => u.uid === einf.uid) && g.legalTargets('player', aagun).units.some(u => u.uid === eair.uid),
+      '防空炮仅可主动攻击敌方空军');
     ok(g.legalTargets('player', atgun).units.some(u => u.uid === htank.uid) && !g.legalTargets('player', atgun).units.some(u => u.uid === einf.uid),
-      '反坦克炮仅可主动攻击战场上的装甲/机械化步兵');
+      '反坦克炮可主动攻击装甲/机械化步兵（含总部线）');
     ok(g.legalTargets('player', flak).units.some(u => u.uid === htank.uid) && g.legalTargets('player', flak).units.some(u => u.uid === eair.uid) && !g.legalTargets('player', flak).units.some(u => u.uid === einf.uid),
       '重型高射反坦克炮仅可主动攻击拥有重甲的单位');
   }
@@ -93,6 +94,7 @@
   // Deterministic combat regressions. Synthetic stats isolate one rule at a time.
   function fixture() {
     const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'lion', seed: 123 });
+    g.state.active = 'player'; g.state.pending = null;
     g.S('player').f = g.S('enemy').f = 100;
     return g;
   }
@@ -209,8 +211,8 @@
 
   log('规则验证结果: ' + pass + ' 通过 / ' + fail + ' 失败\n');
 
-  // 2. 六国 180 场 AI 自动对战平衡统计（每组有序对阵 6 场）
-  log('=== 2. 六国 180 场 AI 自动对战胜率统计（老兵难度） ===');
+  // 2. 十阵营 360 场 AI 自动对战平衡统计（90 组有序对阵 × 每组 4 场）
+  log('=== 2. 十阵营 360 场 AI 自动对战胜率统计（老兵难度） ===');
   const factions = D.FACTION_ORDER;
   const byFac = {};
   const matrix = {};
@@ -234,7 +236,7 @@
   }
 
   let total = 0, errors = 0, firstErr = '', turnSum = 0, drawCount = 0;
-  const GAMES_PER_PAIR = 6;
+  const GAMES_PER_PAIR = 4;
   const t0 = performance.now();
 
   for (let i = 0; i < factions.length; i++) {
@@ -245,10 +247,10 @@
         const g = new Engine.Game({ playerFaction: f1, enemyFaction: f2, seed: 2000 + i * 131 + j * 37 + k * 19 });
         let steps = 0, err = null;
         while (!g.state.over && steps++ < 3000) {
-          const side = g.state.active;
+          const side = g.state.pending ? g.state.pending.side : g.state.active;
           const act = AI.next(g, side, 'normal');
           if (!act) { err = 'null act'; break; }
-          if (act.type === 'end') { g.endTurn(side); continue; }
+          if (act.type === 'end') { if (g.canEndTurn(side)) g.endTurn(side); continue; }
           try { applyAct(g, side, act); }
           catch (e) { err = act.type + ': ' + e.message; break; }
         }

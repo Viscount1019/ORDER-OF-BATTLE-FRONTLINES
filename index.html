@@ -23,10 +23,10 @@
         <div class="brand">
           <span class="brand-tag">ORDER OF BATTLE: FRONTLINES · 1939—1945</span>
           <h1 class="brand-title">战斗序列：战线</h1>
-          <div class="brand-author">独立设计者 Viscount</div>
+          <div class="brand-author">独立设计者 Viscount<span class="brand-version" title="当前游戏版本">beta1.0</span></div>
         </div>
         <div class="menu-head-right">
-          <div class="meta-pill">80张特色牌库 · 战术卡三选一 · 六列战线 · 牌局科技研发</div>
+          <div class="meta-pill">60张特色牌库 · 战术/将领双三选一 · 六列战线 · 牌局科技研发</div>
           <button id="btnTutorial" class="btn primary">新手教程</button>
           <button id="btnCampaigns" class="btn ghost">历史战役</button>
           <button id="btnStats" class="btn ghost">战绩</button>
@@ -57,10 +57,14 @@
             <select id="menuBgmSelect" class="enemy-select menu-bgm-select" title="选择阵营选择界面 BGM">
               <option value="white_eagle" selected>美国（白鹰）</option>
               <option value="eagle">德国（黑鹰）</option>
+              <option value="italy">意大利（灰狼）</option>
               <option value="lion">英国（雄狮）</option>
               <option value="sakura">日本（樱花）</option>
+              <option value="romania">罗马尼亚（黑鹫）</option>
+              <option value="finland">芬兰（雪狐）</option>
               <option value="bear">苏联（棕熊）</option>
               <option value="dragon">中国（苍龙）</option>
+              <option value="france">法国（高卢）</option>
             </select>
             <button id="btnMenuBgm" class="btn tiny" title="阵营选择界面 BGM 开关">BGM</button>
             <input id="menuBgmVol" type="range" min="0" max="100" value="50" class="bgm-vol" title="阵营选择界面 BGM 音量">
@@ -78,15 +82,60 @@
             <select id="enemySelect" class="enemy-select">
               <option value="random">随机对手</option>
               <option value="eagle">德国（黑鹰）</option>
+              <option value="italy">意大利（灰狼）</option>
               <option value="lion">英国（雄狮）</option>
               <option value="sakura">日本（樱花）</option>
+              <option value="romania">罗马尼亚（黑鹫）</option>
+              <option value="finland">芬兰（雪狐）</option>
               <option value="white_eagle">美国（白鹰）</option>
               <option value="bear">苏联（棕熊）</option>
               <option value="dragon">中国（苍龙）</option>
+              <option value="france">法国（高卢）</option>
             </select>
+          </div>
+          <div class="difficulty menu-lang">
+            <span class="label">语言 / 語言</span>
+            <div id="langGroup" class="segmented" role="group" aria-label="界面语言">
+              <button data-lang="zh-CN" class="active">简体</button>
+              <button data-lang="zh-TW">繁體</button>
+            </div>
           </div>
         </div>
         <button id="btnStart" class="btn primary big" disabled>选择阵营后部署开战</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= 历史战役 · 作战档案室 ================= -->
+  <section id="campaignPage" class="screen hidden" data-preview-faction="eagle">
+    <div class="warroom-bg campaign-war-bg"></div>
+    <div class="menu-shell campaign-shell">
+      <header class="menu-head campaign-head">
+        <div class="brand">
+          <span class="brand-tag">HISTORICAL OPERATIONS · 1939—1945</span>
+          <h1 class="brand-title">历史战役</h1>
+          <div class="brand-author">独立设计者 Viscount<span class="brand-version">beta1.0</span></div>
+        </div>
+        <div class="menu-head-right campaign-head-right">
+          <div class="meta-pill">十四场经典战役 · 十大阵营 · 独立目标与预设战场</div>
+          <button id="btnCampaignBack" class="btn ghost" title="返回阵营选择">返回指挥简报</button>
+        </div>
+      </header>
+      <div class="campaign-body">
+        <div class="campaign-list-wrap">
+          <div class="sec-label">选择作战档案 · SELECT OPERATION</div>
+          <div id="campaignGrid" class="campaign-grid"></div>
+        </div>
+        <aside class="menu-dossier campaign-dossier" id="campaignPreview">
+          <div class="dossier-empty">
+            <div class="dossier-seal">⚑</div>
+            <div>选择左侧任意历史战役<br>查看作战背景、主目标与功勋目标</div>
+          </div>
+        </aside>
+      </div>
+      <footer class="campaign-foot">
+        <div class="campaign-foot-info" id="campaignFootInfo">请选择一场历史战役，随后部署开战。</div>
+        <button id="btnCampaignStart" class="btn primary big" disabled>选择战役后部署</button>
       </footer>
     </div>
   </section>
@@ -138,13 +187,40 @@
       </div>
     </header>
 
-    <!-- 左侧战术卡（开局三选一，独立于手牌区） -->
-    <aside id="tacticPanel" class="tactic-panel" title="点击查看并发动战术卡">
-      <div class="tp-kicker">战术卡 · TACTIC</div>
-      <div class="tp-icon">★</div>
-      <div class="tp-name">待选择</div>
-      <div class="tp-desc">开局从三张阵营战术卡中选择一张。</div>
-      <div class="tp-state">未选择</div>
+    <!-- 左侧指挥情报：我方战术/将领 + 对手已选择信息（信息对等） -->
+    <aside class="side-intel" id="sideIntel">
+      <div id="tacticPanel" class="tactic-panel is-empty" role="button" tabindex="0" title="点击查看并发动战术卡">
+        <div class="tp-kicker">战术卡 · TACTIC</div>
+        <div class="tp-icon">★</div>
+        <div class="tp-name">待选择</div>
+        <div class="tp-desc">开局从三张阵营战术卡中选择一张。</div>
+        <div class="tp-state">未选择</div>
+      </div>
+      <div id="generalPanel" class="general-panel is-empty" role="button" tabindex="0" title="本局将领卡">
+        <div class="tp-kicker">将领卡 · GENERAL</div>
+        <div class="tp-icon">✦</div>
+        <div class="tp-name">待选择</div>
+        <div class="tp-desc">开局从三张阵营将领卡中选择一张。</div>
+        <div class="tp-state">未选择</div>
+      </div>
+      <div id="playerAidChip" class="aid-chip hidden" title="盟友援助国：拥有【租借】的单位部署时从其同类兵种中征调装备">
+        <span>援助国</span><b id="playerAidName">—</b>
+      </div>
+      <section class="enemy-intel" id="enemyIntelPanel" aria-label="敌方已选择的战术卡与将领卡">
+        <div class="ei-kicker">敌方情报 · ENEMY</div>
+        <div class="ei-item">
+          <span>战术</span><b id="enemyTacticName">待选择</b>
+          <em id="enemyTacticDesc">对手尚未选择战术卡</em>
+        </div>
+        <div class="ei-item">
+          <span>将领</span><b id="enemyGeneralName">待选择</b>
+          <em id="enemyGeneralDesc">对手尚未选择将领卡</em>
+        </div>
+        <div class="ei-item" id="enemyAidItem" style="display:none">
+          <span>援助</span><b id="enemyAidName">—</b>
+          <em id="enemyAidDesc">对手的盟友援助国</em>
+        </div>
+      </section>
     </aside>
 
     <!-- 中央主战区（全屏响应式战区沙盘） -->
@@ -162,9 +238,10 @@
       <div id="centerFx" class="center-fx-stack"></div>
       <svg id="fxSvg" class="fx-svg"></svg>
       <div id="combatPreview" class="combat-preview hidden"></div>
+      <div id="campaignBar" class="campaign-bar hidden"></div>
       <div id="tutorialBar" class="tutorial-bar hidden">
         <div class="tut-head">
-          <span class="tut-step" id="tutStep">第 1 / 8 课</span>
+          <span class="tut-step" id="tutStep">第 1 / 12 课</span>
           <b class="tut-title" id="tutTitle">教程标题</b>
           <span class="tut-done-badge hidden" id="tutDone">✓ 演练达成</span>
           <button id="btnTutExit" class="mini" title="退出教程">✕</button>
@@ -216,7 +293,7 @@
         </div>
         <div class="console-row compact">
           <div class="mini-stat" title="特色+研发手牌上限 12；0F 填线步兵另计（手牌区上限 6）">
-            <span>特色手牌 / 牌库</span><b><i id="handCount">4</i><em id="handLimit"> / 12</em><em id="deckCount"> · 76</em></b>
+            <span>特色手牌 / 牌库</span><b><i id="handCount">4</i><em id="handLimit"> / 12</em><em id="deckCount"> · 60</em></b>
           </div>
           <div class="mini-stat passive-pill" id="passiveBox" title=""><span>阵营特性</span><b id="passiveName">—</b></div>
         </div>
@@ -240,7 +317,7 @@
   <div class="modal-root hidden" id="modalRoot">
     <div class="modal-backdrop"></div>
     <div class="modal" id="modal">
-      <div class="modal-head"><h2 id="modalTitle">标题</h2><button class="mini close" id="modalClose">✕</button></div>
+      <div class="modal-head"><h2 id="modalTitle">标题</h2><button class="mini skip" id="modalSkip">跳过</button><button class="mini close" id="modalClose">✕</button></div>
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-foot" id="modalFoot"></div>
     </div>
