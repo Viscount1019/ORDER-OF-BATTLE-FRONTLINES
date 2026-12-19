@@ -3556,16 +3556,27 @@
         return `<button class="option-btn" data-opt="${k}"><b>${t.name}</b><span>${t.desc}</span></button>`;
       }).join('') + '</div>';
     } else if (p.kind === 'aoe' || p.kind === 'sweep') {
-      title = p.kind === 'aoe' ? '榴弹炮 · 选择炮击战线' : '饱和炮击 · 选择覆盖战线';
-      const f = g.unitsOnBoardArea('enemy', 'front').filter(u => u.side === 'enemy');
-      const r = g.unitsOnBoardArea('enemy', 'reserve').filter(u => u.side === 'enemy');
-      const ff = g.unitsOnBoardArea('player', 'front').filter(u => u.side === 'player');
-      const fr = g.unitsOnBoardArea('player', 'reserve').filter(u => u.side === 'player');
-      if (p.kind === 'aoe') body += '<div class="pending-desc">⚠ 【群伤】会同时波及我方同一条战线，造成友军伤害。</div>';
-      body += `<div class="option-grid">
-        <button class="option-btn" data-opt="front"><b>前线（敌 ${f.length} · 友 ${p.kind === 'aoe' ? ff.length : 0}）</b><span>${f.map(u => u.name).join('、') || '空'}${p.kind === 'aoe' && ff.length ? ' ／ 友军：' + ff.map(u => u.name).join('、') : ''}</span></button>
-        <button class="option-btn" data-opt="reserve"><b>预备线（敌 ${r.length} · 友 ${p.kind === 'aoe' ? fr.length : 0}）</b><span>${r.map(u => u.name).join('、') || '空'}${p.kind === 'aoe' && fr.length ? ' ／ 友军：' + fr.map(u => u.name).join('、') : ''}</span></button>
-      </div>`;
+      title = p.kind === 'aoe' ? '群伤 · 选择炮击战线' : '饱和炮击 · 选择覆盖战线';
+      const ef = g.unitsOnBoardArea('enemy', 'front').filter(u => u.side === 'enemy');
+      const er = g.unitsOnBoardArea('enemy', 'reserve').filter(u => u.side === 'enemy');
+      const pf = g.unitsOnBoardArea('player', 'front').filter(u => u.side === 'player');
+      const pr = g.unitsOnBoardArea('player', 'reserve').filter(u => u.side === 'player');
+      const lineHTML = (opt, label, units, friendly) =>
+        `<button class="option-btn" data-opt="${opt}"><b>${label}（${units.length}）</b><span>${units.map(u => u.name).join('、') || '空'}${friendly && units.length ? '（友军伤害）' : ''}</span></button>`;
+      if (p.kind === 'aoe') {
+        body += '<div class="pending-desc">⚠ 【群伤】只覆盖所选的一条战线，可选择敌方或我方的前线 / 预备线；选择我方战线会造成友军伤害。</div>';
+        body += `<div class="option-grid">
+          ${lineHTML('enemy_front', '敌方前线', ef)}
+          ${lineHTML('enemy_reserve', '敌方预备线', er)}
+          ${lineHTML('own_front', '我方前线', pf, true)}
+          ${lineHTML('own_reserve', '我方预备线', pr, true)}
+        </div>`;
+      } else {
+        body += `<div class="option-grid">
+          ${lineHTML('front', '敌方前线', ef)}
+          ${lineHTML('reserve', '敌方预备线', er)}
+        </div>`;
+      }
     } else if (p.kind === 'lease') {
       title = '租借 · 选择援助国装备';
       body += `<div class="pending-desc">援助国：<b>${D.FACTIONS[p.fromFaction].name}</b> · ${blocName(p.fromFaction)}。以下 3 张同兵种装备中选择 1 张加入特色手牌。</div>
@@ -4418,7 +4429,9 @@
         <b>重型高射反坦克炮</b>：仅可主动攻击拥有<span class="kw">重甲</span>的单位（同时被动防空+反坦拦截）。</p>
         <p><b>炮兵主动攻击时敌方无法反击</b>（含临死反击）。<br>
         <b>陆军与空军的防空/反坦区分</b>：陆军的【防空】【反坦】拥有被动拦截能力；空军的【空军防空】【空军反坦】只能主动攻击对应目标，<b>不会自动拦截</b>。所有空军行动后都需要【装弹】。<br>
-        <b>【群伤】</b>炮击一条战线时，敌方与我方<b>同一条战线</b>上的单位都会受到伤害（友军伤害），选择战线前请确认我方站位。</p>
+        <b>【群伤】</b>发动时从<b>敌方前线、敌方预备线、我方前线、我方预备线</b>四条战线中选择一条，对该战线上的所有单位造成等同于攻击力的伤害；选择我方战线会造成友军伤害。</p>
+        <h3>预备线突入限制</h3>
+        <p>敌军突入我方预备线后，我方<b>前线与总部线单位无法攻击它</b>，但<b>预备线同行单位</b>可以正常攻击；空军与海军指令不受此限制。</p>
         <h3>掩护与烟幕</h3>
         <p><span class="kw">掩护</span>保护左右相邻的非掩护友军；互相掩护的单位都可以被攻击。<br>
         <span class="kw">烟幕</span>单位防御力低于一半时无法被敌方陆军攻击且无法移动，若具有掩护则掩护失效。<br>

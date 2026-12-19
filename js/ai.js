@@ -685,7 +685,18 @@
         else targets.sort((a, b) => value(b) - value(a));
         return { type: 'choose', optionId: targets[0].uid };
       }
-      case 'aoe':
+      case 'aoe': {
+        const lineValue = (owner, row) => game.unitsOnBoardArea(owner, row)
+          .filter(x => x.side === owner).reduce((s, u) => s + value(u), 0);
+        const options = [
+          { id: 'enemy_front', score: lineValue(enemy, 'front') },
+          { id: 'enemy_reserve', score: lineValue(enemy, 'reserve') },
+          { id: 'own_front', score: -lineValue(side, 'front') * 1.2 },
+          { id: 'own_reserve', score: -lineValue(side, 'reserve') * 1.2 }
+        ].sort((a, b) => b.score - a.score);
+        if (options[0].score <= 0) return { type: 'choose', optionId: 'skip' };
+        return { type: 'choose', optionId: options[0].id };
+      }
       case 'sweep': {
         const f = game.unitsOnBoardArea(enemy, 'front').filter(x => x.side === enemy).reduce((s, u) => s + value(u), 0) -
           game.unitsOnBoardArea(side, 'front').filter(x => x.side === side).reduce((s, u) => s + value(u), 0);

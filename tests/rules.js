@@ -1,4 +1,4 @@
-/* 新规则断言测试：反击同归于尽 / 装弹 / 严格相邻 / 前后换位 / 预备线免疫 / 整线陷阱 / 抽牌 */
+/* 新规则断言测试：反击同归于尽 / 装弹 / 严格相邻 / 前后换位 / 预备线突入限制 / 整线陷阱 / 抽牌 */
 require('../js/data.js');
 require('../js/engine.js');
 require('../js/ai.js');
@@ -116,16 +116,24 @@ console.log('3. 攻击范围严格相邻');
   ok(g.inAttackRange(art, target3) === false, '敌方前线同列有单位时不能越线');
 }
 
-/* ---------- 4. 预备线免疫 ---------- */
-console.log('4. 预备线免疫');
+/* ---------- 4. 预备线突入限制 ---------- */
+console.log('4. 预备线突入限制');
 {
   const g = fresh();
   const my = put(g, 'player', 'rifle', 'reserve', 1);
-  const invader = put(g, 'enemy', 'rifle', 'reserve', 2);
+  const invader = g.makeUnit('enemy', D.buildCard(g.S('enemy').faction, 'rifle'));
+  g.placeUnit(invader, 'player', 'reserve', 2);
+  const front = put(g, 'player', 'rifle', 'front', 2);
+  const hq = put(g, 'player', 'rifle', 'hq', 2);
   const fighter = put(g, 'player', 'fighter', 'hq', 0);
   const support = put(g, 'player', 'support', 'hq', 1);
-  my.ready = true; fighter.ready = true; support.ready = true;
-  ok(g.legalTargets('player', my).units.some(u => u.uid === invader.uid) === false, '陆军无法攻击突入预备线的敌军');
+  my.ready = true; front.ready = true; hq.ready = true; fighter.ready = true; support.ready = true;
+  ok(g.legalTargets('player', my).units.some(u => u.uid === invader.uid) === true,
+    '预备线同行单位可以攻击突入预备线的敌军');
+  ok(g.legalTargets('player', front).units.some(u => u.uid === invader.uid) === false,
+    '前线单位无法攻击突入预备线的敌军');
+  ok(g.legalTargets('player', hq).units.some(u => u.uid === invader.uid) === false,
+    '总部线单位无法攻击突入预备线的敌军');
   ok(g.legalTargets('player', fighter).units.some(u => u.uid === invader.uid) === false,
     '战斗机无法攻击突入预备线的敌军（仅可扫射/空袭总部/打总部线）');
   ok(g.legalTargets('player', support).units.some(u => u.uid === invader.uid) === true,
@@ -825,7 +833,7 @@ console.log('22. 将领卡与跳过兜底');
 }
 
 console.log('\n结果: ' + pass + ' 通过 / ' + fail + ' 失败');
-/* ---------- 19. 现行新规则：炮兵免反击 / 迟滞扩展 / 群伤友伤 / 研发点来源 ---------- */
+/* ---------- 19. 现行新规则：炮兵免反击 / 迟滞扩展 / 群伤四战线 / 研发点来源 ---------- */
 console.log('19. 现行新规则（炮兵/迟滞/群伤/研发点）');
 {
   const g = fresh('eagle', 'bear');
@@ -856,8 +864,52 @@ console.log('19. 现行新规则（炮兵/迟滞/群伤/研发点）');
   const friend = put(g, 'player', 'elite', 'front', 0); friend.def = 6; friend.maxDef = 6;
   const foe = put(g, 'enemy', 'elite', 'front', 0); foe.def = 6; foe.maxDef = 6;
   g.useAbility('player', rocket.uid, 'aoe');
-  g.choose('player', 'front');
-  ok(friend.def === 3 && foe.def === 3, '【群伤】同时伤害敌方与我方同战线单位（友军伤害）');
+  g.choose('player', 'enemy_front');
+  ok(friend.def === 6 && foe.def === 3, '【群伤】只伤害所选的敌方前线，不再波及我方同列单位');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const rocket = put(g, 'player', 'rocket', 'hq', 0); rocket.ready = true;
+  const friend = put(g, 'player', 'elite', 'front', 0); friend.def = 6; friend.maxDef = 6;
+  const foe = put(g, 'enemy', 'elite', 'front', 0); foe.def = 6; foe.maxDef = 6;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.choose('player', 'own_front');
+  ok(friend.def === 3 && foe.def === 6, '【群伤】选择我方前线时只造成友军伤害');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const rocket = put(g, 'player', 'rocket', 'hq', 0); rocket.ready = true;
+  const foeR = put(g, 'enemy', 'elite', 'reserve', 0); foeR.def = 6; foeR.maxDef = 6;
+  const foeF = put(g, 'enemy', 'elite', 'front', 0); foeF.def = 6; foeF.maxDef = 6;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.choose('player', 'enemy_reserve');
+  ok(foeR.def === 3 && foeF.def === 6, '【群伤】可以选择敌方预备线，且不影响敌方前线');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const rocket = put(g, 'player', 'rocket', 'hq', 0); rocket.ready = true;
+  const friendR = put(g, 'player', 'elite', 'reserve', 0); friendR.def = 6; friendR.maxDef = 6;
+  const friendF = put(g, 'player', 'elite', 'front', 0); friendF.def = 6; friendF.maxDef = 6;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.choose('player', 'own_reserve');
+  ok(friendR.def === 3 && friendF.def === 6, '【群伤】可以选择我方预备线，且不影响我方前线');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const rocket = put(g, 'player', 'rocket', 'hq', 0); rocket.ready = true;
+  const foe = put(g, 'enemy', 'elite', 'reserve', 0); foe.def = 6; foe.maxDef = 6;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.skipPending('player');
+  ok(foe.def === 3, '跳过【群伤】时自动选择敌方有单位的战线');
+}
+{
+  const g = fresh('eagle', 'bear');
+  const rocket = put(g, 'player', 'rocket', 'hq', 0); rocket.ready = true;
+  const fuel = g.S('player').f;
+  g.useAbility('player', rocket.uid, 'aoe');
+  g.skipPending('player');
+  ok(g.state.pending === null && g.S('player').f === fuel && !rocket.acted,
+    '敌方两条战线均空时跳过【群伤】不扣油费且不消耗行动');
 }
 {
   const g = fresh('eagle', 'bear');
@@ -869,11 +921,14 @@ console.log('19. 现行新规则（炮兵/迟滞/群伤/研发点）');
   const junk = put(g, 'enemy', 'rifle', 'front', 2);
   g.destroy(junk);
   ok(g.S('player').p === p1, '非攻击 / 技能 / 反击的击杀不获得研发点');
-  const p2 = g.S('player').p;
+}
+{
+  const g = fresh('eagle', 'bear');
   const rocket = put(g, 'player', 'rocket', 'hq', 1); rocket.ready = true;
   const foe2 = put(g, 'enemy', 'rifle', 'front', 3); foe2.def = 1; foe2.maxDef = 1;
+  const p2 = g.S('player').p;
   g.useAbility('player', rocket.uid, 'aoe');
-  g.choose('player', 'front');
+  g.choose('player', 'enemy_front');
   ok(g.S('player').p === p2 + 1, '技能（【群伤】）击杀敌方单位获得 1P');
 }
 {

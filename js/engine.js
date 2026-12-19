@@ -891,10 +891,17 @@
       return false;
     }
 
-    /** 敌军突入我方预备线后，我方陆军无法攻击它（空军、海军指令除外） */
+    /**
+     * 敌军突入我方预备线后的攻击限制（正式版 1.1）：
+     * 我方前线与总部线单位无法攻击它，但预备线同行单位可以正常攻击；
+     * 空军与海军不受此限制。
+     */
     invaderImmune(a, d) {
-      if (!a || !d) return false;
-      return d.pos.owner === a.side && d.pos.row === 'reserve' && a.cat !== 'air' && a.cat !== 'navy';
+      if (!a || !d || !a.pos || !d.pos) return false;
+      if (a.side === d.side) return false;
+      if (d.pos.owner !== a.side || d.pos.row !== 'reserve') return false;
+      if (a.cat === 'air' || a.cat === 'navy') return false;
+      return a.pos.row === 'front' || a.pos.row === 'hq';
     }
 
     canAttack(a) {
@@ -946,7 +953,7 @@
         if (d.cat === 'mobinf' && d.mech) return '步兵需要【反坦】或【游击】才能攻击机械化步兵';
         return '兵种克制限制，无法攻击该目标';
       }
-      if (this.invaderImmune(a, d)) return '预备线免疫：突入我方预备线的敌军只能用空军或海军指令清除';
+      if (this.invaderImmune(a, d)) return '突入我方预备线的敌军无法被前线或总部线单位攻击（仅可被预备线同行单位、空军或海军指令攻击）';
       if (a.cat !== 'air' && this.hasTag(d, 'smoke') && d.def * 2 < d.maxDef) return '目标【烟幕】生效（防御低于一半），陆军无法攻击';
       if (a.cat === 'air' && d.cat !== 'navy' && d.cat !== 'air' && this.airBlocked(a.side)) return '敌方【制空】海军在场，封锁了我方空军对地行动';
       if (this.isProtected(d)) {
@@ -1078,7 +1085,7 @@
       return out;
     }
 
-    /** 有效目标（含掩护/烟幕/制空/预备线免疫过滤） */
+    /** 有效目标（含掩护/烟幕/制空/预备线攻击限制过滤） */
     canBeTargeted(a, d) {
       if (!a || a.dead || !a.pos || !d || d.dead || !d.pos || a.side === d.side) return false;
       if (!this.canTargetCat(a, d)) return false;
@@ -2074,7 +2081,7 @@
       }
 
       if (info.id === 'aoe') {
-        this.state.pending = { side: sideId, kind: 'aoe', unitUid: u.uid, label: '群伤：选择敌方一条战线' };
+        this.state.pending = { side: sideId, kind: 'aoe', unitUid: u.uid, label: '群伤：选择炮击战线（敌方或我方的前线/预备线）' };
         return true;
       }
       return false;
@@ -2117,7 +2124,23 @@
             return this.choose(sideId, targets[0].uid);
           }
         }
-        if (p.kind === 'aoe' || p.kind === 'sweep') {
+        if (p.kind === 'aoe') {
+          const enemyId = this.other(sideId);
+          const ef = this.unitsOnBoardArea(enemyId, 'front').filter(u => u.side === enemyId).length;
+          const er = this.unitsOnBoardArea(enemyId, 'reserve').filter(u => u.side === enemyId).length;
+          if (ef || er) {
+            const opt = ef >= er ? 'enemy_front' : 'enemy_reserve';
+            const label = ef >= er ? '敌方前线' : '敌方预备线';
+            this.log(sideId, '跳过选择：系统自动选择' + label, 'sys');
+            this.ev({ t: 'skipPending', side: sideId, kind: p.kind, auto: opt });
+            return this.choose(sideId, opt);
+          }
+          this.state.pending = null;
+          this.log(sideId, '跳过选择：敌方前线与预备线均为空，本次【群伤】取消', 'sys');
+          this.ev({ t: 'skipPending', side: sideId, kind: p.kind, auto: 'cancel' });
+          return true;
+        }
+        if (p.kind === 'sweep') {
           const enemyId = this.other(sideId);
           const f = this.unitsOnBoardArea(enemyId, 'front').filter(u => u.side === enemyId).length;
           const r = this.unitsOnBoardArea(enemyId, 'reserve').filter(u => u.side === enemyId).length;
@@ -2347,21 +2370,33 @@
           return true;
         }
         case 'aoe': {
+          const spec = {
+            enemy_front: { owner: enemyId, row: 'front' },
+            enemy_reserve: { owner: enemyId, row: 'reserve' },
+            own_front: { owner: sideId, row: 'front' },
+            own_reserve: { owner: sideId, row: 'reserve' },
+            // 兼容旧版两选项调用
+            front: { owner: enemyId, row: 'front' },
+            reserve: { owner: enemyId, row: 'reserve' }
+          }[optionId];
+          if (!spec) fail('无效的群伤战线');
           done();
           if (!this.pay(sideId, this.fuelCost(sideId, unit))) fail('油费不足');
           unit.acted = true; unit.ready = false;
           this.markReloading(unit);
-          const row = optionId === 'front' ? 'front' : 'reserve';
-          const victims = this.unitsOnBoardArea(enemyId, row).filter(x => x.side === enemyId);
-          const friendly = this.unitsOnBoardArea(sideId, row).filter(x => x.side === sideId);
-          this.log(sideId, '【群伤】「' + unit.name + '」炮击' + ROW_CN[row] + '（敌方与友方一同承伤）！', 'ability');
-          this.ev({ t: 'ability', unit: unit.uid, name: '群伤', row });
-          victims.forEach(v => this.dealDamage(v, unit.atk, { kind: 'ability', p: true }));
-          friendly.forEach(v => {
-            if (v.dead) return;
-            this.log(sideId, '【群伤】友军「' + v.name + '」在炮火覆盖中受到 ' + unit.atk + ' 点友军伤害', 'debuff');
-            this.ev({ t: 'attack', from: unit.uid, to: v.uid, dmg: unit.atk, friendly: true, text: '【群伤】友伤 ' + v.name + ' (-' + unit.atk + ')' });
-            this.dealDamage(v, unit.atk, { kind: 'ability', p: false });
+          const friendly = spec.owner === sideId;
+          const victims = this.unitsOnBoardArea(spec.owner, spec.row).filter(x => x.side === spec.owner);
+          this.log(sideId, '【群伤】「' + unit.name + '」炮击' + (friendly ? '我方' : '敌方') + ROW_CN[spec.row] +
+            (friendly ? '（友军伤害）' : '') + '！', 'ability');
+          this.ev({ t: 'ability', unit: unit.uid, name: '群伤', row: spec.row, owner: spec.owner, friendly });
+          victims.forEach(v => {
+            if (friendly) {
+              this.log(sideId, '【群伤】友军「' + v.name + '」在炮火覆盖中受到 ' + unit.atk + ' 点友军伤害', 'debuff');
+              this.ev({ t: 'attack', from: unit.uid, to: v.uid, dmg: unit.atk, friendly: true, text: '【群伤】友伤 ' + v.name + ' (-' + unit.atk + ')' });
+              this.dealDamage(v, unit.atk, { kind: 'ability', p: false });
+            } else {
+              this.dealDamage(v, unit.atk, { kind: 'ability', p: true });
+            }
           });
           this.checkWin();
           return true;
