@@ -135,8 +135,8 @@
 
     /**
      * 开局手牌：2 张 0F 初始步兵 + 抽 2 张特色牌。
-     * 第 1 个己方回合开始再补 2 张 0F 步兵并抽 2 张特色牌，故首回合共 4 名 0F 步兵 + 4 张特色牌 = 8 张。
-     * 海军歼灭指令改为每 6 个己方回合配发 1 张（第 6、12、18…个己方回合）。
+     * 第 1 个己方回合开始再补 2 张 0F 步兵并抽 1 张特色牌，故首回合共 4 名 0F 步兵 + 3 张特色牌 = 7 张。
+     * 海军歼灭指令改为每 4 个己方回合配发 1 张（第 4、8、12…个己方回合）。
      */
     dealOpeningHand(sideId) {
       const S = this.S(sideId);
@@ -156,7 +156,7 @@
         return false;
       }
       S.hand.push(strike);
-      this.log(sideId, '【海军指令】获得 1 张「海军歼灭指令」（每 6 个己方回合配发）', 'buff');
+      this.log(sideId, '【海军指令】获得 1 张「海军歼灭指令」（每 4 个己方回合配发）', 'buff');
       this.ev({ t: 'drawStrike', side: sideId, card: strike });
       return true;
     }
@@ -633,13 +633,13 @@
         if (st.over) return;
       }
 
-      // 抽牌规则：每个己方回合开始，加入 2 张 0F 填线步兵并抽 2 张特色牌；
-      // 每 6 个己方回合（第 6、12、18…回合）额外配发 1 张海军歼灭指令。
+      // 抽牌规则（正式版 1.3）：每个己方回合开始，加入 2 张 0F 填线步兵并抽 1 张特色牌；
+      // 每 4 个己方回合（第 4、8、12…回合）额外配发 1 张海军歼灭指令（正式版 1.4）。
       this.addRiflesToHand(sideId, 2);
       // 罗马尼亚：步兵人海（每回合额外补充 2 张 0F 填线步兵）
       if (S.faction === 'romania') this.addRiflesToHand(sideId, 2);
-      this.draw(sideId, 2);
-      if (t % 6 === 0) this.addNavalStrikeToHand(sideId);
+      this.draw(sideId, 1);
+      if (t % 4 === 0) this.addNavalStrikeToHand(sideId);
       if (secondFirstTurn) {
         this.draw(sideId, 1);
         this.log(sideId, '【后手补偿】首回合额外 +2F，并额外抽 1 张特色牌', 'buff');
@@ -654,9 +654,9 @@
         S.flags.drawFull = false;
         this.draw(sideId, Math.max(0, HAND_MAX - this.nonRifleHandCount(sideId)));
       }
-      this.log(sideId, '—— ' + this.sideName(sideId) + '的回合开始（F ' + S.f + ' · +2填线步兵 · 抽2特色牌' +
+      this.log(sideId, '—— ' + this.sideName(sideId) + '的回合开始（F ' + S.f + ' · +2填线步兵 · 抽1特色牌' +
         (S.faction === 'romania' ? ' +2人海填线兵' : '') +
-        (t % 6 === 0 ? ' · +1歼灭指令' : '') + '）——', 'turn');
+        (t % 4 === 0 ? ' · +1歼灭指令' : '') + '）——', 'turn');
       this.ev({ t: 'turn', side: sideId });
     }
 
@@ -1042,7 +1042,8 @@
         return out;
       }
       // 伏击 / 反坦先手：目标在敌方攻击前抢先造成伤害，若击杀则攻击无效。
-      const ambushFirst = this.hasTag(d, 'ambush');
+      // 伏击为每名单位限一次，仅在第一次被敌方单位攻击时触发。
+      const ambushFirst = this.hasTag(d, 'ambush') && !d.ambushUsed;
       const atFirstTrigger = (a.cat === 'armor' || a.mech) && this.hasTag(d, 'at');
       if (ambushFirst || atFirstTrigger) {
         const preIsAT = this.hasTag(d, 'at') && (a.cat === 'armor' || a.mech);
@@ -1259,6 +1260,7 @@
         sluggish: false,
         sluggishNext: false,
         striveUsed: false,
+        ambushUsed: false,
         summoned: this.state.turn,
         suppressed: false,
         _generalApplied: card._generalApplied || null,
@@ -1679,13 +1681,15 @@
       if (a.dead) { this.checkWin(); return true; }
 
       // 3. 伏击 / 反坦先手：目标在敌方攻击前抢先造成伤害，若击杀则攻击无效
-      const ambushFirst = this.hasTag(d, 'ambush');
+      // 伏击为每名单位限一次：第一次被敌方单位攻击时触发，之后不再抢先反击。
+      const ambushFirst = this.hasTag(d, 'ambush') && !d.ambushUsed;
       const atFirstTrigger = (a.cat === 'armor' || a.mech) && this.hasTag(d, 'at');
       if ((ambushFirst || atFirstTrigger) && !d.dead) {
+        if (ambushFirst) d.ambushUsed = true;
         const preDmg = this.attackPower(d, a);
         if (preDmg > 0) {
           const preLabel = ambushFirst ? '伏击' : '反坦先手';
-          this.log(enemyId, '【' + preLabel + '】「' + d.name + '」抢先' + (ambushFirst ? '伏击' : '迎击') + '「' + a.name + '」，造成' + preDmg + '点伤害！', 'attack');
+          this.log(enemyId, '【' + preLabel + '】「' + d.name + '」抢先' + (ambushFirst ? '伏击' : '迎击') + '「' + a.name + '」，造成' + preDmg + '点伤害' + (ambushFirst ? '（本局首次）' : '') + '！', 'attack');
           this.ev({ t: 'attack', from: d.uid, to: a.uid, dmg: preDmg, counter: true, text: '【' + preLabel + '】' + d.name + ' ' + (ambushFirst ? '伏击' : '迎击') + ' ' + a.name + ' (-' + preDmg + ')' });
           const preOpts = ambushFirst ? { kind: 'ambush', attacker: d, p: true } : { kind: 'at_first', attacker: d, p: true };
           this.dealDamage(a, preDmg, preOpts);

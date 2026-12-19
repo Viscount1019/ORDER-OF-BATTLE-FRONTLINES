@@ -177,6 +177,14 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: none; ba
   background: rgba(30,40,34,.9); font-size: 12px; font-weight: 900;
 }
 .sm-toggle:hover { border-color: var(--brass2); background: #2a352f; }
+.sm-select {
+  flex: 1; min-width: 0; height: 28px; padding: 0 5px;
+  border: 1px solid rgba(207,165,86,.45); border-radius: 5px;
+  color: var(--ink); background: rgba(22,30,26,.95);
+  font: 700 10.5px/1 var(--mono); letter-spacing: .02em;
+  cursor: pointer;
+}
+.sm-select:hover, .sm-select:focus { outline: none; border-color: var(--brass2); }
 .sm-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brass); }
 @keyframes splashBlink {
   0%, 42% { opacity: 1; }
@@ -2000,6 +2008,7 @@ body.is-dragging .slot.drop-ok { outline: 2px solid #7ee89c; outline-offset: -2p
 .sluggish-badge { font-size: 9px; }
 .cover-shield-badge, .intercept-badge { font-size: 9px; }
 .ambush-badge { font-size: 9px; min-width: 16px; height: 17px; }
+.ambush-badge.used { opacity: .35; filter: grayscale(.65); }
 
 /* ---- 底部指挥台 ---- */
 .dock {

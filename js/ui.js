@@ -609,6 +609,27 @@
     startBattle(factionId) {
       this.start(factionId, 'battle');
     },
+    /** 接管开场播放器正在播放的音频，实现开场音乐到主菜单的无缝延续 */
+    adopt(audio, factionId, mode) {
+      if (this.fadeTimer) { clearInterval(this.fadeTimer); this.fadeTimer = null; }
+      this.stop();
+      this.faction = this.files[factionId] ? factionId : (this.faction || this.menuFaction || 'eagle');
+      this.mode = mode || 'menu';
+      if (this.mode === 'menu') this.menuFaction = this.faction;
+      if (!audio) { this.startMenu(); return; }
+      if (!this.enabled) {
+        try { audio.pause(); } catch (e) { }
+        return;
+      }
+      this.audio = audio;
+      this.blocked = false;
+      audio.loop = true;
+      audio.volume = Math.max(0, Math.min(1, this.volume * 0.85));
+      if (audio.paused) {
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => { this.blocked = true; });
+      }
+    },
     setMenuFaction(factionId) {
       if (!this.files[factionId]) return;
       this.menuFaction = factionId;
@@ -664,10 +685,14 @@
     audio: null,
     playing: false,
     volume: 0.5,
-    start() {
+    faction: 'italy',
+    start(factionId) {
       this.stop();
+      if (factionId && BGM.files[factionId]) this.faction = factionId;
+      updateSplashMusicButton();
       try {
-        const a = new Audio(BGM.files.italy);
+        const src = BGM.files[this.faction] || BGM.files.italy;
+        const a = new Audio(src);
         a.loop = true;
         a.volume = this.volume * 0.85;
         this.audio = a;
@@ -683,6 +708,12 @@
         this.playing = false;
         updateSplashMusicButton();
       }
+    },
+    setFaction(factionId) {
+      if (!BGM.files[factionId]) return;
+      this.faction = factionId;
+      updateSplashMusicButton();
+      this.start();
     },
     toggle() {
       if (!this.audio) { this.start(); return; }
@@ -706,6 +737,13 @@
       }
       this.playing = false;
       updateSplashMusicButton();
+    },
+    /** 交出正在播放的音频对象（不暂停），供主菜单 BGM 无缝接管 */
+    detach() {
+      const a = this.audio;
+      this.audio = null;
+      this.playing = false;
+      return a;
     }
   };
   function updateSplashMusicButton() {
@@ -716,6 +754,10 @@
     }
     const vol = $('splashMusicVol');
     if (vol) vol.value = Math.round(SPLASH_BGM.volume * 100);
+    const sel = $('splashMusicSelect');
+    if (sel) sel.value = SPLASH_BGM.faction;
+    const name = $('splashMusicName');
+    if (name) name.textContent = FACTION_EN[SPLASH_BGM.faction] || String(SPLASH_BGM.faction).toUpperCase();
   }
 
   let lastActiveId = null;
@@ -801,6 +843,11 @@
     let hideTimer = null;
     let carouselTimer = null;
     let slideIndex = Math.max(0, factionOrder.indexOf('italy'));
+    // 首次启动默认意大利；之后沿用本地记录的主菜单军乐选择
+    const savedPrefs = PREFS.load();
+    if (savedPrefs.menuBgmFaction && BGM.files[savedPrefs.menuBgmFaction]) {
+      SPLASH_BGM.faction = savedPrefs.menuBgmFaction;
+    }
 
     if (slidesBox && !slidesBox.children.length) {
       slidesBox.innerHTML = factionOrder.map(id =>
@@ -834,8 +881,21 @@
       el.classList.add('splash-out');
       hideTimer = setTimeout(() => el.classList.add('hidden'), 380);
       UI.splashActive = false;
-      SPLASH_BGM.stop();
-      if (BGM && BGM.startMenu) BGM.startMenu();
+      // 开场音乐延续到主菜单：正在播放的音频直接交给 BGM 接管，避免重新起播
+      const chosen = SPLASH_BGM.faction;
+      const liveAudio = SPLASH_BGM.detach();
+      if (BGM) {
+        BGM.menuFaction = chosen;
+        const menuSel = $('menuBgmSelect');
+        if (menuSel) menuSel.value = chosen;
+        PREFS.save({ menuBgmFaction: chosen });
+        if (liveAudio && !liveAudio.paused) {
+          BGM.adopt(liveAudio, chosen, 'menu');
+        } else {
+          if (liveAudio) { try { liveAudio.pause(); liveAudio.currentTime = 0; } catch (e) { } }
+          BGM.startMenu();
+        }
+      }
     };
     const onKey = e => {
       if (e.repeat) return;
@@ -856,6 +916,10 @@
       startCarousel();
       document.addEventListener('keydown', onKey, true);
       el.addEventListener('pointerdown', onPointer);
+      // 从主菜单返回标题页时沿用当前主菜单军乐，首次进入则保持默认意大利曲目
+      if (BGM && BGM.audio && BGM.menuFaction && BGM.files[BGM.menuFaction]) {
+        SPLASH_BGM.faction = BGM.menuFaction;
+      }
       updateSplashMusicButton();
       if (BGM && BGM.stop) BGM.stop();
       SPLASH_BGM.start();
@@ -875,6 +939,17 @@
     if (musicVol) {
       musicVol.addEventListener('pointerdown', e => e.stopPropagation());
       musicVol.addEventListener('input', () => SPLASH_BGM.setVolume(Number(musicVol.value) / 100));
+    }
+    const musicSel = $('splashMusicSelect');
+    if (musicSel) {
+      musicSel.addEventListener('pointerdown', e => e.stopPropagation());
+      musicSel.addEventListener('change', () => {
+        SPLASH_BGM.setFaction(musicSel.value);
+        BGM.menuFaction = SPLASH_BGM.faction;
+        const menuSel = $('menuBgmSelect');
+        if (menuSel) menuSel.value = BGM.menuFaction;
+        PREFS.save({ menuBgmFaction: BGM.menuFaction });
+      });
     }
     const musicPanel = $('splashMusic');
     if (musicPanel) musicPanel.addEventListener('pointerdown', e => e.stopPropagation());
@@ -1088,10 +1163,10 @@
         </div>
       </div>
       ${kwChips}
-      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数），各阵营已按短板定向补牌并固定为 ${D.DECK_SIZE} 张。点击上方词条可只看拥有该词条的卡牌。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】。0F 填线步兵每回合补充，不计入 ${D.DECK_SIZE} 张特色牌库。</p>
+      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数），各阵营已按短板定向补牌并固定为 ${D.DECK_SIZE} 张。点击上方词条可只看拥有该词条的卡牌。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】（每名单位仅首次被攻击时触发一次）。0F 填线步兵每回合补充，不计入 ${D.DECK_SIZE} 张特色牌库。</p>
       <h3 class="deck-sec-title">开局 0F 填线步兵</h3>
       <div class="deck-grid">${deckCardTile(rifle, '补给')}</div>
-      <h3 class="deck-sec-title">海军歼灭指令 · 每 6 个己方回合配发</h3>
+      <h3 class="deck-sec-title">海军歼灭指令 · 每 4 个己方回合配发</h3>
       <div class="deck-grid">${deckCardTile(strike, '周期')}</div>
       <h3 class="deck-sec-title">特色牌库 · ${D.DECK_SIZE} 张${activeKw ? ` · 已筛选「${KEY[activeKw].n}」${shownTotal} 张` : ''}</h3>
       ${shownGroups.length ? `<div class="deck-grid">${shownGroups.map(g => deckCardTile(g.card, '×' + g.count)).join('')}</div>`
@@ -2326,7 +2401,7 @@
           return '';
         })()}
         ${opts.covered ? '<div class="cover-shield-badge" title="受相邻友军【掩护】保护">🛡掩护</div>' : ''}
-        ${(u.tags || []).indexOf('ambush') >= 0 ? '<div class="ambush-badge" title="伏击：敌方攻击时先手反击，击杀则攻击无效">伏</div>' : ''}
+        ${(u.tags || []).indexOf('ambush') >= 0 ? `<div class="ambush-badge${u.ambushUsed ? ' used' : ''}" title="${u.ambushUsed ? '伏击已触发（每单位限一次）' : '伏击：第一次被敌方攻击时先手反击，击杀则攻击无效（每单位限一次）'}">伏</div>` : ''}
         <div class="c-name">${u.name || ''}</div>
         <div class="c-art">${unitArt(u)}</div>
         <div class="c-atk-corner${u.atkZeroBy ? ' atk-zero' : ''}" title="攻击力 ATK">${atkDisp}</div>
@@ -3962,7 +4037,7 @@
       title: '战场格局、五分区手牌与换位',
       body: `<b>战场</b> = 前线 + 预备线（COL A–F 六列）；<b>战场外</b> = 总部线（8格）+ 海军线（4格）。<br>
         我方单位统一为<b>醒目蓝</b>，敌方为<b>醒目红</b>；左上角为行动油费、左下角 <b>ATK</b>、右下角 <b>DEF</b>、右上角阵营徽章。<br>
-        每个己方回合开始自动获得 <b>2 张 0F 钢盔填线步兵</b>（不占手牌上限）并从 ${D.DECK_SIZE} 张特色牌库抽 2 张牌；每 8 个己方回合额外获得 1 张海军歼灭指令。
+        每个己方回合开始自动获得 <b>2 张 0F 钢盔填线步兵</b>（不占手牌上限）并从 ${D.DECK_SIZE} 张特色牌库抽 1 张牌；每 4 个己方回合额外获得 1 张海军歼灭指令。
         <div class="tut-try">实战演练：点击左下「填线步兵」部署 2 名德国掷弹兵到预备线相邻格；点选其中一名，点击相邻友军上的 <b>⇄</b> 或同列前后友军上的 <b>⇅</b> 体验【换位】（换位后仅可攻击）！</div>`,
       setup(g) {
         g.S('player').f = 8;
@@ -4020,7 +4095,7 @@
     {
       title: '隐蔽狙击、反人员压制与掩护',
       body: `<b>隐蔽</b>：无法被压制；在己方预备线可直接狙击正前方战场（前线/预备线）同列步兵且<b>不受反击</b>。<br>
-        <b>伏击</b>：敌方单位攻击时先对其造成等同于自身攻击力的伤害；若击杀，则该次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。<br>
+        <b>伏击</b>：每名单位限一次——第一次被敌方单位攻击时先对其造成等同于自身攻击力的伤害；若击杀，则该次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。<br>
         <b>反人员</b>（重机枪/喷火坦克/精锐步兵）：攻击后<b>直接在战场上点击高亮的敌方步兵/机动步兵</b>将其压制！<br>
         <b>掩护</b>保护相邻非掩护友军；但互相掩护的单位都可以被攻击（避免苏联步兵墙死锁）。
         <div class="tut-try">实战演练：点选预备线 COL A 的「毛瑟狙击组」，直接无伤狙击正前方敌军步兵；再点选前线 COL C「MG42重机枪班」攻击敌军，然后在战场上直接点击高亮敌军步兵触发【反人员】压制！</div>`,
@@ -4343,8 +4418,8 @@
         <p>部署、移动、换位、突进、主动攻击、被动拦截、反击、伏击、反坦先手与【装弹】的完整规则见 <b>「行动」</b> 栏目；<br>
         状态类词条见 <b>「状态词条」</b>，技能类词条见 <b>「技能词条」</b>，单位固有词条见 <b>「单位词条」</b>。</p>
         <h3>五分区手牌与抽牌规则</h3>
-        <p>特色牌库 <b>${D.DECK_SIZE} 张</b>（不含 0F 填线步兵）。手牌区分为<b>填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位</b>五区。开局获得 <b>2 张 0F 填线步兵 + 2 张特色牌</b>；每个己方回合开始自动获得 <b>2 张 0F 填线步兵</b>（不占手牌上限）并从牌库<b>抽 2 张特色牌</b>。<br>
-        <b>海军歼灭指令</b>：每 6 个己方回合（第 6、12、18…个己方回合）额外配发 <b>1 张</b>。<br>
+        <p>特色牌库 <b>${D.DECK_SIZE} 张</b>（不含 0F 填线步兵）。手牌区分为<b>填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位</b>五区。开局获得 <b>2 张 0F 填线步兵 + 2 张特色牌</b>；每个己方回合开始自动获得 <b>2 张 0F 填线步兵</b>（不占手牌上限）并从牌库<b>抽 1 张特色牌</b>（正式版 1.3 起）。<br>
+        <b>海军歼灭指令</b>：每 4 个己方回合（第 4、8、12…个己方回合）额外配发 <b>1 张</b>。<br>
         特色+研发手牌上限 <b>${Engine.HAND_MAX} 张</b>，手牌已满时抽牌自动弃置并扣减牌库；周期配发的海军歼灭指令则直接失效（不进入牌库）。<br>
         <b>手动弃牌</b>：仅在手牌已满时可用。点击顶栏「弃牌 +2F」进入弃牌模式，再点击一张特色/研发手牌弃置，立即获得 <b>2F</b>；填线步兵不能手动弃置。</p>
         <h3>战前预判、战术卡与将领卡</h3>
@@ -4464,12 +4539,14 @@
               <td>${tags}${u.noattack ? ' <span class="kw">无法主动攻击</span>' : ''}</td></tr>`;
           }).join('')}
         </table>`;
-      }).join('') + `<p class="note">装甲、炮兵与所有空军行动后进入【装弹】，下一个己方回合无法攻击；空军【装弹】期间无法【扫射】或触发【护航】。轻型与中型坦克（含装甲侦察车、喷火坦克与研发中型坦克）拥有【奋战】：攻击击杀敌方单位后可再次移动并攻击，隆美尔可使轻型装甲的【奋战】次数 +1。狙击小组必定拥有【伏击】；突击步兵与精锐步兵约半数卡牌拥有【伏击】。<br>
+      }).join('') + `<p class="note">装甲、炮兵与所有空军行动后进入【装弹】，下一个己方回合无法攻击；空军【装弹】期间无法【扫射】或触发【护航】。轻型与中型坦克（含装甲侦察车、喷火坦克与研发中型坦克）拥有【奋战】：攻击击杀敌方单位后可再次移动并攻击，隆美尔可使轻型装甲的【奋战】次数 +1。狙击小组必定拥有【伏击】；突击步兵与精锐步兵约半数卡牌拥有【伏击】。伏击每名单位限一次，仅在第一次被敌方单位攻击时触发。<br>
         <b>【收缴】</b>：芬兰等阵营的特殊步兵词条——可攻击装甲与机械化步兵，消灭敌方单位时将该单位复制并转为己方阵营加入特色手牌。<br>
         <b>【租借】</b>：拥有该词条的步兵部署时，从援助国同类兵种中随机征调 3 张并选择 1 张加入手牌。<br>
         <b>【工程】</b>：工程兵部署时可选择布置陷阱 / 维修装甲 / 赋予【反坦】/ 升级机动步兵；若我方前线被敌军占据，仍会正常触发，但无法布置陷阱（改为总部恢复 3 点生命）。<br>
          <b>突击步兵</b>拥有【突击】，可直接部署至我方前线（不再拥有【隐蔽】）。步兵与机动步兵的标准油费统一为 <b>1</b>。<br>
-        同一兵种在不同阵营拥有不同名称与数值修正，详见各阵营；全部阵营均有 4P / 8P / 12P / 16P 四档研发王牌。</p>`;
+        同一兵种在不同阵营拥有不同名称与数值修正，详见各阵营；全部阵营均有 4P / 8P / 12P / 16P 四档研发王牌。<br>
+        正式版 1.2 标准模板：精锐步兵 <b>4F</b>；防空坦克 <b>4F 4-3-2</b>；防空炮 / 反坦克炮油费 <b>3</b>；半履带装甲车 <b>4F</b>。<br>
+        <b>【伏击】</b>每名单位限一次——第一次被敌方单位攻击时先手造成等同自身攻击力的伤害，若击杀则此次攻击无效。狙击小组必定拥有；突击步兵与精锐步兵约半数卡牌拥有。</p>`;
     }
     if (tab === 'air') {
       return `
@@ -4512,7 +4589,8 @@
         【自卫】单位被敌方战斗机攻击时，按【自卫】数值而非攻击力反击；炮兵、海军与无攻击能力的单位无法反击；【隐蔽】远射不受反击。<br>
         <b>迟滞</b>：拥有【重甲】的装甲单位被【反坦】来源（主动攻击 / 被动拦截 / 反击 / 反坦先手）造成 0 伤时，下个回合无法移动。</p>
         <h3>伏击与反坦先手</h3>
-        <p>【伏击】与【反坦】先手在敌方攻击命中前抢先造成伤害；若击杀攻击方，则该次攻击无效。二者都属于防守方的抢先反击。</p>
+        <p>【伏击】与【反坦】先手在敌方攻击命中前抢先造成伤害；若击杀攻击方，则该次攻击无效。二者都属于防守方的抢先反击。<br>
+        【伏击】为<b>每名单位限一次</b>：只在<b>第一次被敌方单位攻击</b>时触发，触发后该单位不再抢先反击，但仍可正常反击。</p>
         <h3>移动、换位与突击</h3>
         <p>每个单位每回合可移动一次、攻击一次；攻击后不能再移动。新部署单位当回合无法行动，除非拥有【机动】。<br>
         <b>换位操作</b>：同排左右相邻或同列前线/预备线相邻的两个友方非固定单位可互换位置，支付发起者油费并算作移动行动（换位后仅可攻击，被换位单位同样消耗移动机会）。<br>

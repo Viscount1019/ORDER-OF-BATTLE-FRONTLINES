@@ -28,7 +28,7 @@
     immobile: { n: '固定', d: '无法移动，只能部署在战场外（总部线、海军线）。' },
     stealth: { n: '隐蔽', d: '无法被【压制】；在己方预备线时可直接攻击正前方战场的步兵单位，且不受到反击伤害。' },
     antipersonnel: { n: '反人员', d: '攻击后选择一个敌方步兵或机动步兵单位，将其【压制】（【隐蔽】单位免疫【压制】）。' },
-    ambush: { n: '伏击', d: '敌方单位攻击时，先对其造成等同于自身攻击力的伤害；若击杀敌方，则敌方此次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。' },
+    ambush: { n: '伏击', d: '每名单位限一次：第一次被敌方单位攻击时，先对其造成等同于自身攻击力的伤害；若击杀敌方，则敌方此次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。' },
     heavy_armor: { n: '重甲', d: '减免等同于【重甲】数值的【反坦】/【防空】伤害（含【空军反坦】、【空军防空】）。' },
     sluggish: { n: '迟滞', d: '拥有【重甲】的装甲单位被【反坦】单位主动攻击、被动拦截或反击后未受到伤害（0 伤）时触发，下个回合无法移动。' },
     strive: { n: '奋战', d: '若攻击击杀敌方单位，可再次移动并攻击（每回合限一次）。仅轻型与中型坦克拥有。' },
@@ -85,7 +85,7 @@
     atinf: { cat: 'infantry', cost: 2, atk: 1, def: 3, fuel: 1, tags: ['at'], place: 'flex', onDeploy: 'at_inf', art: 'atinf' },
     aainf: { cat: 'infantry', cost: 2, atk: 1, def: 3, fuel: 1, tags: ['antiair'], place: 'flex', art: 'aainf' },
     engineer: { cat: 'infantry', cost: 2, atk: 1, def: 2, fuel: 1, tags: [], place: 'flex', onDeploy: 'engineer', art: 'engineer' },
-    elite: { cat: 'infantry', cost: 3, atk: 4, def: 4, fuel: 1, tags: ['antipersonnel'], place: 'flex', art: 'elite' },
+    elite: { cat: 'infantry', cost: 4, atk: 4, def: 4, fuel: 1, tags: ['antipersonnel'], place: 'flex', art: 'elite' },
     sniper: { cat: 'infantry', cost: 2, atk: 3, def: 1, fuel: 1, tags: ['stealth'], place: 'flex', art: 'sniper' },
     hmg: { cat: 'infantry', cost: 3, atk: 2, def: 4, fuel: 1, tags: ['cover', 'antipersonnel'], place: 'flex', art: 'hmg' },
     commando: { cat: 'infantry', cost: 3, atk: 4, def: 3, fuel: 1, tags: ['maneuver', 'assault'], place: 'flex', art: 'commando' },
@@ -93,7 +93,7 @@
     /* 装甲（装弹：攻击后下一回合无法攻击；中坦重甲1、重坦重甲2） */
     ltank: { cat: 'armor', cost: 2, atk: 3, def: 3, fuel: 1, tags: ['maneuver', 'strive'], armorClass: 'light', art: 'ltank' },
     recon_armor: { cat: 'armor', cost: 3, atk: 3, def: 4, fuel: 1, tags: ['maneuver', 'cover', 'strive'], armorClass: 'light', art: 'recon_armor' },
-    aatank: { cat: 'armor', cost: 4, atk: 3, def: 4, fuel: 2, tags: ['maneuver', 'antiair'], heavyArmor: 1, armorClass: 'medium', art: 'aatank' },
+    aatank: { cat: 'armor', cost: 4, atk: 4, def: 3, fuel: 2, tags: ['maneuver', 'antiair'], heavyArmor: 1, armorClass: 'medium', art: 'aatank' },
     mtank: { cat: 'armor', cost: 4, atk: 5, def: 5, fuel: 2, tags: ['maneuver', 'strive'], heavyArmor: 1, armorClass: 'medium', art: 'mtank' },
     flame: { cat: 'armor', cost: 4, atk: 4, def: 5, fuel: 2, tags: ['maneuver', 'smoke', 'antipersonnel', 'strive'], heavyArmor: 1, armorClass: 'medium', art: 'flame' },
     td: { cat: 'armor', cost: 5, atk: 6, def: 4, fuel: 2, tags: ['at'], heavyArmor: 1, armorClass: 'medium', art: 'td' },
@@ -103,11 +103,11 @@
     mob: { cat: 'mobinf', cost: 2, atk: 2, def: 3, fuel: 1, tags: ['maneuver'], art: 'moto' },
     mech: { cat: 'mobinf', cost: 4, atk: 2, def: 5, fuel: 1, tags: ['maneuver', 'cover', 'at'], mech: true, art: 'mech' },
     armored_eng: { cat: 'mobinf', cost: 4, atk: 3, def: 4, fuel: 1, tags: ['maneuver', 'repair', 'at'], mech: true, art: 'armored_eng' },
-    halftrack: { cat: 'mobinf', cost: 5, atk: 4, def: 5, fuel: 1, tags: ['maneuver', 'synergy', 'cover'], mech: true, art: 'halftrack' },
+    halftrack: { cat: 'mobinf', cost: 4, atk: 4, def: 5, fuel: 1, tags: ['maneuver', 'synergy', 'cover'], mech: true, art: 'halftrack' },
 
     /* 炮兵（固定在总部线，不可移动；攻击后装弹；费用与油费上调，各有专属主动目标限制） */
-    aagun: { cat: 'artillery', cost: 4, atk: 3, def: 3, fuel: 6, tags: ['immobile', 'antiair'], immobile: true, place: 'hq', attackRule: 'aa_only', art: 'aagun' },
-    atgun: { cat: 'artillery', cost: 5, atk: 4, def: 3, fuel: 6, tags: ['immobile', 'at'], immobile: true, place: 'hq', onDeploy: 'at_gun', attackRule: 'at_ground', art: 'atgun' },
+    aagun: { cat: 'artillery', cost: 4, atk: 3, def: 3, fuel: 3, tags: ['immobile', 'antiair'], immobile: true, place: 'hq', attackRule: 'aa_only', art: 'aagun' },
+    atgun: { cat: 'artillery', cost: 5, atk: 4, def: 3, fuel: 3, tags: ['immobile', 'at'], immobile: true, place: 'hq', onDeploy: 'at_gun', attackRule: 'at_ground', art: 'atgun' },
     flak: { cat: 'artillery', cost: 7, atk: 5, def: 4, fuel: 8, tags: ['immobile', 'antiair', 'at'], immobile: true, place: 'hq', attackRule: 'heavy_only', art: 'flak' },
     rocket: { cat: 'artillery', cost: 7, atk: 3, def: 3, fuel: 8, tags: ['immobile', 'aoe'], immobile: true, noattack: true, place: 'hq', art: 'rocket' },
     how: { cat: 'artillery', cost: 9, atk: 4, def: 4, fuel: 8, tags: ['immobile', 'aoe'], immobile: true, noattack: true, place: 'hq', art: 'how' },
@@ -139,7 +139,7 @@
     /* 海军 · 炮击型（8F，持续在场，每个敌方回合开始时对敌方所有单位造成1点伤害；只能由敌方炮击型海军或空军消灭） */
     navyshell: { cat: 'navy', cost: 8, atk: 1, def: 4, fuel: 0, tags: ['immobile', 'shelling'], immobile: true, place: 'navy', navy: 'shell', art: 'battleship' },
 
-    /* 海军 · 歼灭指令（每 6 个己方回合配发，用于清除突入预备线的敌军；不结束回合） */
+    /* 海军 · 歼灭指令（每 4 个己方回合配发，用于清除突入预备线的敌军；不结束回合） */
     navystrike: { cat: 'navy', cost: 2, atk: 0, def: 3, fuel: 0, tags: [], place: 'navy', navy: 'support', effect: 'annihilate', art: 'strike' },
 
     /* ================= 阵营研发专属单位（重置版：深度契合各国特色与最新词条体系） ================= */

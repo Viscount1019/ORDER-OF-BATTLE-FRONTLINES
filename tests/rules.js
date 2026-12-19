@@ -183,7 +183,7 @@ console.log('5. 整线陷阱');
   ok(g.state.frontLock.enemy === true, '铁丝网封锁本回合继续进入前线');
 }
 
-/* ---------- 6. 开局手牌与新抽牌规则（每回合 2 填线 + 2 特色，每 6 回合 1 歼灭） ---------- */
+/* ---------- 6. 开局手牌与新抽牌规则（每回合 2 填线 + 1 特色，每 4 回合 1 歼灭） ---------- */
 console.log('6. 开局手牌与填线步兵');
 {
   const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'dragon', seed: 11, firstSide: 'player' });
@@ -192,21 +192,31 @@ console.log('6. 开局手牌与填线步兵');
   const strike = hand.filter(c => c.typeId === 'navystrike').length;
   ok(rifles === 4, '第1回合共 4 名 0F 填线步兵（开局 2 + 首回合补给 2，实际 ' + rifles + '）');
   ok(strike === 0, '第1回合尚未配发海军歼灭指令（实际 ' + strike + '）');
-  ok(hand.length === 8, '第1回合起手 8 张（4 填线 + 4 特色牌，实际 ' + hand.length + '）');
+  ok(hand.length === 7, '第1回合起手 7 张（4 填线 + 3 特色牌，实际 ' + hand.length + '）');
+  ok(g.nonRifleHandCount('player') === 3, '开局 2 张特色牌 + 首回合抽 1 张特色牌（正式版 1.3）');
   ok(g.S('player').deck.length + g.nonRifleHandCount('player') === 60,
-    '60 张特色牌库（开局抽 2 + 首回合抽 2 后牌库 ' + g.S('player').deck.length + ' 张）');
+    '60 张特色牌库（开局抽 2 + 首回合抽 1 后牌库 ' + g.S('player').deck.length + ' 张）');
 
-  const keepRifles = () => { g.S('player').hand = g.S('player').hand.filter(c => c.typeId === 'rifle'); };
-  for (let t = 2; t <= 5; t++) {
+  for (let t = 2; t <= 3; t++) {
+    const featuredBefore = g.nonRifleHandCount('player');
     g.startTurn('player');
+    ok(g.nonRifleHandCount('player') === featuredBefore + 1,
+      '第 ' + t + ' 个己方回合只抽 1 张特色牌（' + featuredBefore + '→' + g.nonRifleHandCount('player') + '）');
     ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 0,
-      '第 ' + t + ' 个己方回合不配发歼灭指令（每 6 回合 1 张）');
-    keepRifles();
+      '第 ' + t + ' 个己方回合不配发歼灭指令（每 4 回合 1 张）');
   }
+  const featuredBeforeTurn4 = g.nonRifleHandCount('player');
+  g.startTurn('player'); // 第 4 个己方回合
+  ok(g.nonRifleHandCount('player') === featuredBeforeTurn4 + 2,
+    '第 4 个己方回合抽 1 张特色牌并配发 1 张海军歼灭指令');
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 4 个己方回合配发 1 张海军歼灭指令');
+  g.startTurn('player'); // 第 5 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 5 个己方回合不重复配发歼灭指令');
   g.startTurn('player'); // 第 6 个己方回合
-  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 6 个己方回合配发 1 张海军歼灭指令');
   g.startTurn('player'); // 第 7 个己方回合
-  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 7 个己方回合不重复配发歼灭指令');
+  g.startTurn('player'); // 第 8 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 2,
+    '第 8 个己方回合再次配发 1 张海军歼灭指令（累计 2 张）');
 }
 {
   const g = new Engine.Game({ playerFaction: 'eagle', enemyFaction: 'bear', seed: 12 });
@@ -390,8 +400,8 @@ console.log('13. 奋战（装甲击杀后再行动）');
     '步兵击杀目标后行动结束（无奋战不重置）');
 }
 
-/* ---------- 14. 伏击：狙击小组必定 / 突击步兵与精锐步兵约半数 / 先手击杀则攻击无效 ---------- */
-console.log('14. 伏击词条');
+/* ---------- 14. 伏击：狙击小组必定 / 突击步兵与精锐步兵约半数 / 每单位首次触发 / 先手击杀则攻击无效 ---------- */
+console.log('14. 伏击词条（每名单位首次被攻击触发一次）');
 {
   ok(Object.keys(D.KEYWORDS).length === 32 && !!D.KEYWORDS.ambush && !!D.KEYWORDS.escort && !!D.KEYWORDS.selfdef && !!D.KEYWORDS.assault &&
     !!D.KEYWORDS.air_at && !!D.KEYWORDS.air_antiair && !!D.KEYWORDS.engineer && !!D.KEYWORDS.collection &&
@@ -430,6 +440,24 @@ console.log('14. 伏击词条');
   a.ready = true;
   g.attack('player', a.uid, { kind: 'unit', uid: d.uid });
   ok(d.dead && !a.dead && a.def === a.maxDef - 3, '伏击未能击杀时敌方攻击照常结算（装甲先受 3 伤，随后击杀狙击手）');
+}
+{
+  /* 每名单位限一次：首次被攻击触发后，后续攻击不再抢先反击 */
+  const g = fresh();
+  const d = put(g, 'enemy', 'elite', 'front', 0);
+  if (d.tags.indexOf('ambush') < 0) d.tags.push('ambush');
+  const a1 = put(g, 'player', 'rifle', 'front', 0);
+  a1.atk = 1; a1.ready = true;
+  g.attack('player', a1.uid, { kind: 'unit', uid: d.uid });
+  ok(a1.dead && d.def === d.maxDef && d.ambushUsed === true,
+    '伏击首次触发：抢先击杀攻击方且标记本局已使用');
+  const a2 = put(g, 'player', 'rifle', 'front', 0);
+  a2.atk = 1; a2.ready = true;
+  const pv = g.previewAttack('player', a2, { kind: 'unit', uid: d.uid });
+  ok(pv && !pv.ambushFirst, '已触发过的【伏击】不再计入战前预判');
+  g.attack('player', a2.uid, { kind: 'unit', uid: d.uid });
+  ok(!d.dead && d.def === d.maxDef - 1 && a2.dead,
+    '第二次被攻击不再触发伏击，伤害与反击照常结算');
 }
 
 /* ---------- 15. 日本 0F 步兵 / 中国 0F 步兵 / 英国 8P 研发 ---------- */
@@ -477,7 +505,7 @@ console.log('16. 随机先后手与后手补偿');
   ok(g2.nonRifleHandCount('player') === 2, '后手方开局保持 2 张特色牌');
   g2.startTurn('player');
   ok(g2.S('player').f === 6, '后手方首个己方回合额外 +2F（4→6）');
-  ok(g2.nonRifleHandCount('player') === 5, '后手方首回合额外抽 1 张特色牌（2+2+1）');
+  ok(g2.nonRifleHandCount('player') === 4, '后手方首回合额外抽 1 张特色牌（2+1+1 = 4）');
 }
 
 /* ---------- 17. 战术卡 ---------- */
@@ -680,7 +708,7 @@ console.log('20. 空军分工与新词条');
   const g = fresh('eagle', 'bear');
   const card = (fac, t) => D.buildCard(fac, t);
   ok(card('eagle', 'navyshell').cost === 8, '炮击型海军部署费用为 8F');
-  ok(card('eagle', 'aagun').fuel === 6 && card('eagle', 'atgun').fuel === 6, '防空炮/反坦克炮油费为 6');
+  ok(card('eagle', 'aagun').fuel === 3 && card('eagle', 'atgun').fuel === 3, '防空炮/反坦克炮油费为 3');
   ok(card('eagle', 'flak').fuel === 8 && card('eagle', 'rocket').fuel === 8 && card('eagle', 'how').fuel === 8,
     '重高炮/火箭炮/榴弹炮油费为 8');
   ok(card('eagle', 'mob').fuel === 1 && card('eagle', 'mech').fuel === 1, '机动步兵标准油费为 1');
@@ -692,7 +720,12 @@ console.log('20. 空军分工与新词条');
   ok(aainf.cost === 2 && aainf.atk === 1 && aainf.def === 3 && aainf.fuel === 1, '防空步兵为 2F 1-3-1');
   const cmd = card('eagle', 'commando'), elite = card('white_eagle', 'elite');
   ok(cmd.cost === 3 && cmd.atk === 4 && cmd.def === 3 && cmd.fuel === 1, '突击步兵为 3F 4-3-1');
-  ok(elite.cost === 3 && elite.atk === 4 && elite.def === 4 && elite.fuel === 1, '精锐步兵为 3F 4-4-1');
+  ok(elite.cost === 4 && elite.atk === 4 && elite.def === 4 && elite.fuel === 1, '精锐步兵标准模板为 4F 4-4-1');
+  const aatank = card('eagle', 'aatank'), halftrack = card('eagle', 'halftrack');
+  ok(aatank.cost === 4 && aatank.atk === 4 && aatank.def === 3 && aatank.fuel === 2,
+    '防空坦克标准模板为 4F 4-3-2');
+  ok(halftrack.cost === 4 && halftrack.atk === 4 && halftrack.def === 5 && halftrack.fuel === 1,
+    '半履带装甲车标准模板为 4F 4-5-1');
 
   // 装甲等级：扫射迟滞按 armorClass 判定轻/中型
   const g2 = fresh('eagle', 'bear');
