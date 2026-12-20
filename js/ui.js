@@ -1140,6 +1140,7 @@
     </div>`;
     const rifle = D.buildCard(fid, 'rifle');
     const strike = D.buildCard(fid, 'navystrike');
+    const engineer = D.buildCard(fid, 'engineer');
     const research = D.getResearchProjects(fid);
     const tactics = D.TACTICS[fid] || [];
     const generals = D.GENERALS[fid] || [];
@@ -1163,9 +1164,11 @@
         </div>
       </div>
       ${kwChips}
-      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数），各阵营已按短板定向补牌并固定为 ${D.DECK_SIZE} 张。点击上方词条可只看拥有该词条的卡牌。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】（每名单位仅首次被攻击时触发一次）。0F 填线步兵每回合补充，不计入 ${D.DECK_SIZE} 张特色牌库。</p>
+      <p class="deck-note">牌库按「兵种 × 是否拥有伏击」汇总（数字为张数），各阵营已按短板定向补牌并固定为 ${D.DECK_SIZE} 张。点击上方词条可只看拥有该词条的卡牌。<b>狙击小组必定拥有【伏击】</b>；突击步兵与精锐步兵约半数卡牌拥有【伏击】（每名单位仅首次被攻击时触发一次）。0F 填线步兵每回合补充，不计入 ${D.DECK_SIZE} 张特色牌库；每 3 个己方回合额外配发 1 张工程兵。重型坦克与研发装甲单位必定携带【伪装迷彩】。</p>
       <h3 class="deck-sec-title">开局 0F 填线步兵</h3>
       <div class="deck-grid">${deckCardTile(rifle, '补给')}</div>
+      <h3 class="deck-sec-title">工程兵 · 每 3 个己方回合配发</h3>
+      <div class="deck-grid">${deckCardTile(engineer, '周期')}</div>
       <h3 class="deck-sec-title">海军歼灭指令 · 每 4 个己方回合配发</h3>
       <div class="deck-grid">${deckCardTile(strike, '周期')}</div>
       <h3 class="deck-sec-title">特色牌库 · ${D.DECK_SIZE} 张${activeKw ? ` · 已筛选「${KEY[activeKw].n}」${shownTotal} 张` : ''}</h3>
@@ -3517,9 +3520,12 @@
         if (e.text) showCenterFx(e.text, 'fx-good');
       } else if (e.t === 'burn') {
         if (e.source === 'strike') showCenterFx('特色手牌已满，海军歼灭指令自动失效', 'fx-bad');
+        else if (e.source === 'engineer') showCenterFx('特色手牌已满，工程兵自动失效', 'fx-bad');
         else showCenterFx('手牌已满，自动弃牌（' + (e.names || []).join('、') + ' · 牌库 -' + e.count + '）', 'fx-bad');
       } else if (e.t === 'drawStrike') {
         showCenterFx((e.side === 'player' ? '【海军指令】获得「' : '【敌方海军指令】获得「') + e.card.name + '」', e.side === 'player' ? 'fx-good' : 'fx-ai');
+      } else if (e.t === 'drawEngineer') {
+        showCenterFx((e.side === 'player' ? '【工程兵】获得「' : '【敌方工程兵】获得「') + e.card.name + '」', e.side === 'player' ? 'fx-good' : 'fx-ai');
       } else if (e.t === 'tactic') {
         SFX.research();
         showCenterFx((e.side === 'player' ? '【战术卡】' : '【敌方战术卡】') + e.tactic.name + ' 发动！', e.side === 'player' ? 'fx-good' : 'fx-ai');
@@ -3604,6 +3610,22 @@
       </button>`).join('') + '</div>';
   }
 
+  /** 工程兵效果的可选友方目标；needTag 用于排除已拥有该词条的单位 */
+  function engineerTargets(g, need, needTag) {
+    let list;
+    if (need === 'repairable') {
+      list = g.unitsOf('player').filter(u => u.cat === 'armor' || (u.cat === 'mobinf' && u.mech));
+    } else if (need === 'tank') {
+      list = g.battlefieldUnits('player').filter(u => u.cat === 'armor');
+    } else if (need === 'infantry') {
+      list = g.battlefieldUnits('player').filter(u => u.cat === 'infantry');
+    } else {
+      list = g.battlefieldUnits('player');
+    }
+    if (needTag) list = list.filter(u => !g.hasTag(u, needTag));
+    return list;
+  }
+
   function renderPendingModal() {
     const g = UI.game;
     const p = g.pending();
@@ -3614,16 +3636,23 @@
 
     if (p.kind === 'engineer') {
       title = '工程兵 · 部署效果';
-      const S = g.S('player');
-      const repairable = g.unitsOf('player').filter(u => u.cat === 'armor' || (u.cat === 'mobinf' && u.mech));
-      const rifles = g.unitsOf('player').filter(u => u.typeId === 'rifle');
+      const anyTank = g.battlefieldUnits('player').some(u => u.cat === 'armor');
+      const anyInfantry = g.battlefieldUnits('player').some(u => u.cat === 'infantry');
       body += `<div class="option-grid">${(p.options || []).map(o => {
-        let dis = false;
-        if (o.need === 'repairable' && !repairable.length) dis = true;
-        if (o.need === 'rifle' && !rifles.length) dis = true;
+        let dis;
+        if (o.need === 'fortify') dis = !anyTank && !anyInfantry;
+        else dis = o.need ? !engineerTargets(g, o.need, o.needTag).length : false;
         return `<button class="option-btn ${dis ? 'disabled' : ''}" data-opt="${o.id}" ${dis ? 'disabled' : ''}>
           <b>${o.label}</b><span>${o.desc}</span></button>`;
       }).join('')}</div>`;
+    } else if (p.kind === 'engineer_fortify') {
+      title = '工程兵 · 增固单位';
+      body += `<div class="pending-desc">选择一个友方坦克或步兵，应用一项增固效果。</div>
+        <div class="option-grid">${(p.options || []).map(o => {
+          const dis = !engineerTargets(g, o.need, o.needTag).length;
+          return `<button class="option-btn ${dis ? 'disabled' : ''}" data-opt="${o.id}" ${dis ? 'disabled' : ''}>
+            <b>${o.label}</b><span>${o.desc}</span></button>`;
+        }).join('')}</div>`;
     } else if (p.kind === 'engineer_trap') {
       title = '选择陷阱';
       body += '<div class="option-grid">' + p.picks.map(k => {
@@ -3694,10 +3723,13 @@
         if (opt && !opt.disabled) {
           const id = opt.dataset.opt;
           const optDef = (p.options || []).find(o => o.id === id);
-          if (p.kind === 'engineer' && optDef && optDef.need) {
-            const list = optDef.need === 'repairable'
-              ? g.unitsOf('player').filter(u => u.cat === 'armor' || (u.cat === 'mobinf' && u.mech))
-              : g.unitsOf('player').filter(u => u.typeId === 'rifle');
+          if ((p.kind === 'engineer' || p.kind === 'engineer_fortify') && optDef && optDef.need) {
+            if (optDef.need === 'fortify') {
+              close();
+              doChoose(id);
+              return;
+            }
+            const list = engineerTargets(g, optDef.need, optDef.needTag);
             close();
             // 直接在战场上高亮友方目标，不再弹出第二层弹窗
             UI.engineerSubOpt = {
@@ -4037,7 +4069,7 @@
       title: '战场格局、五分区手牌与换位',
       body: `<b>战场</b> = 前线 + 预备线（COL A–F 六列）；<b>战场外</b> = 总部线（8格）+ 海军线（4格）。<br>
         我方单位统一为<b>醒目蓝</b>，敌方为<b>醒目红</b>；左上角为行动油费、左下角 <b>ATK</b>、右下角 <b>DEF</b>、右上角阵营徽章。<br>
-        每个己方回合开始自动获得 <b>2 张 0F 钢盔填线步兵</b>（不占手牌上限）并从 ${D.DECK_SIZE} 张特色牌库抽 1 张牌；每 4 个己方回合额外获得 1 张海军歼灭指令。
+        每个己方回合开始自动获得 <b>2 张 0F 钢盔填线步兵</b>（不占手牌上限）并从 ${D.DECK_SIZE} 张特色牌库抽 1 张牌；每 3 个己方回合额外获得 1 张工程兵，每 4 个己方回合额外获得 1 张海军歼灭指令。
         <div class="tut-try">实战演练：点击左下「填线步兵」部署 2 名德国掷弹兵到预备线相邻格；点选其中一名，点击相邻友军上的 <b>⇄</b> 或同列前后友军上的 <b>⇅</b> 体验【换位】（换位后仅可攻击）！</div>`,
       setup(g) {
         g.S('player').f = 8;
@@ -4375,7 +4407,7 @@
   const RULES_TABS = [
     ['basic', '基础流程'], ['actions', '行动'], ['tactics', '战术卡'], ['generals', '将领卡'], ['research', '科技研发'],
     ['board', '战线机制'], ['factions', '阵营体系'], ['army', '陆军兵种'], ['air', '空军与海军'],
-    ['kw-unit', '单位词条'], ['kw-status', '状态词条'], ['kw-skill', '技能词条'], ['traps', '陷阱']
+    ['kw-unit', '单位词条'], ['kw-status', '状态词条'], ['kw-skill', '技能词条'], ['fortify', '增固单位'], ['traps', '陷阱']
   ];
 
   function openRules(tab) {
@@ -4419,8 +4451,9 @@
         状态类词条见 <b>「状态词条」</b>，技能类词条见 <b>「技能词条」</b>，单位固有词条见 <b>「单位词条」</b>。</p>
         <h3>五分区手牌与抽牌规则</h3>
         <p>特色牌库 <b>${D.DECK_SIZE} 张</b>（不含 0F 填线步兵）。手牌区分为<b>填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位</b>五区。开局获得 <b>2 张 0F 填线步兵 + 2 张特色牌</b>；每个己方回合开始自动获得 <b>2 张 0F 填线步兵</b>（不占手牌上限）并从牌库<b>抽 1 张特色牌</b>（正式版 1.3 起）。<br>
+        <b>工程兵补给</b>：每 3 个己方回合（第 3、6、9…个己方回合）额外将 <b>1 张工程兵</b>加入特色陆军手牌。<br>
         <b>海军歼灭指令</b>：每 4 个己方回合（第 4、8、12…个己方回合）额外配发 <b>1 张</b>。<br>
-        特色+研发手牌上限 <b>${Engine.HAND_MAX} 张</b>，手牌已满时抽牌自动弃置并扣减牌库；周期配发的海军歼灭指令则直接失效（不进入牌库）。<br>
+        特色+研发手牌上限 <b>${Engine.HAND_MAX} 张</b>，手牌已满时抽牌自动弃置并扣减牌库；周期配发的海军歼灭指令与工程兵则直接失效（不进入牌库）。<br>
         <b>手动弃牌</b>：仅在手牌已满时可用。点击顶栏「弃牌 +2F」进入弃牌模式，再点击一张特色/研发手牌弃置，立即获得 <b>2F</b>；填线步兵不能手动弃置。</p>
         <h3>战前预判、战术卡与将领卡</h3>
         <p><b>战前预判</b>：悬停可攻击目标时显示浮条，列出预计伤害、重甲减伤、反击、伏击、拦截与阵亡风险；点击目标直接执行攻击。<br>
@@ -4542,7 +4575,7 @@
       }).join('') + `<p class="note">装甲、炮兵与所有空军行动后进入【装弹】，下一个己方回合无法攻击；空军【装弹】期间无法【扫射】或触发【护航】。轻型与中型坦克（含装甲侦察车、喷火坦克与研发中型坦克）拥有【奋战】：攻击击杀敌方单位后可再次移动并攻击，隆美尔可使轻型装甲的【奋战】次数 +1。狙击小组必定拥有【伏击】；突击步兵与精锐步兵约半数卡牌拥有【伏击】。伏击每名单位限一次，仅在第一次被敌方单位攻击时触发。<br>
         <b>【收缴】</b>：芬兰等阵营的特殊步兵词条——可攻击装甲与机械化步兵，消灭敌方单位时将该单位复制并转为己方阵营加入特色手牌。<br>
         <b>【租借】</b>：拥有该词条的步兵部署时，从援助国同类兵种中随机征调 3 张并选择 1 张加入手牌。<br>
-        <b>【工程】</b>：工程兵部署时可选择布置陷阱 / 维修装甲 / 赋予【反坦】/ 升级机动步兵；若我方前线被敌军占据，仍会正常触发，但无法布置陷阱（改为总部恢复 3 点生命）。<br>
+        <b>【工程】</b>：工程兵部署时可选择布置陷阱 / 维修装甲 / 为战场上的任意友方单位赋予【反坦】【机动】或【防空】/ 增固单位（重甲、伪装迷彩、隐蔽、强化）；若我方前线被敌军占据，仍会正常触发，但无法布置陷阱（改为总部恢复 3 点生命）。<br>
          <b>突击步兵</b>拥有【突击】，可直接部署至我方前线（不再拥有【隐蔽】）。步兵与机动步兵的标准油费统一为 <b>1</b>。<br>
         同一兵种在不同阵营拥有不同名称与数值修正，详见各阵营；全部阵营均有 4P / 8P / 12P / 16P 四档研发王牌。<br>
         正式版 1.2 标准模板：精锐步兵 <b>4F</b>；防空坦克 <b>4F 4-3-2</b>；防空炮 / 反坦克炮油费 <b>3</b>；半履带装甲车 <b>4F</b>。<br>
@@ -4581,7 +4614,7 @@
         <h3>被动攻击（拦截）</h3>
         <p>只有陆军的【防空】【反坦】具备被动拦截：<br>
         · 【防空】：敌方空军行动时（无视距离）先造成等同于攻击力的伤害，击杀则行动无效；<br>
-        · 【反坦】：敌方装甲/机械化步兵<b>行动</b>时，总部线【反坦】单位先造成伤害，击杀则行动无效。<br>
+        · 【反坦】：敌方装甲/机械化步兵<b>行动</b>时，总部线【反坦】单位先造成伤害，击杀则行动无效。<b>【伪装迷彩】</b>单位不会被该拦截命中。<br>
         每个拦截单位每回合最多开火 1 次；【装弹】或被【压制】期间不拦截；炮兵/装甲拦截后进入【装弹】。空军的【空军防空】【空军反坦】<b>不会自动拦截</b>。<br>
         被动拦截属于<b>被动攻击</b>，击杀不获得研发点（P）。</p>
         <h3>反击</h3>
@@ -4623,6 +4656,16 @@
           <tr><th style="width:110px">技能</th><th>效果</th></tr>
           ${(D.KEYWORD_GROUPS.skill || []).map(k => `<tr><td><span class="kw-solid">【${KEY[k].n}】</span></td><td>${KW(KEY[k].d)}</td></tr>`).join('')}
         </table>`;
+    }
+    if (tab === 'fortify') {
+      return `<h3>增固单位（工程兵部署效果）</h3>
+        <p>工程兵部署时可选择<b>「增固单位」</b>，随后从下列 4 项效果中选择 1 项，并直接点击战场上高亮的友方目标。增固效果<b>不消耗额外油费</b>，也不结束当前行动阶段。</p>
+        <table>
+          <tr><th style="width:110px">效果</th><th style="width:120px">目标</th><th>说明</th></tr>
+          ${(D.ENGINEER_FORTIFY || []).map(o => `<tr><td><b>${o.label}</b></td><td>${o.need === 'tank' ? '友方坦克' : '友方步兵'}</td><td>${KW(o.desc)}</td></tr>`).join('')}
+        </table>
+        <p><b>【伪装迷彩】</b>：无法被敌方总部线的【反坦】陆军被动拦截；所有重型坦克与研发装甲单位必定携带。工程兵也可为任意友方坦克临时赋予该词条。<br>
+        <b>赋予词条</b>类效果（【反坦】【机动】【防空】）与增固效果均只能选择<b>战场（前线 / 预备线）上的友方单位</b>，总部线与海军线单位不在选择范围内。</p>`;
     }
     if (tab === 'traps') {
       return `<h3>陷阱卡（共 5 种）</h3>

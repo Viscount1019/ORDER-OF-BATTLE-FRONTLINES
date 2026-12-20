@@ -27,6 +27,7 @@
     shelling: { n: '炮击', d: '持续在场，每个敌方回合开始时对敌方所有单位造成 1 点伤害；只能由敌方炮击型海军或空军消灭。' },
     immobile: { n: '固定', d: '无法移动，只能部署在战场外（总部线、海军线）。' },
     stealth: { n: '隐蔽', d: '无法被【压制】；在己方预备线时可直接攻击正前方战场的步兵单位，且不受到反击伤害。' },
+    camo: { n: '伪装迷彩', d: '无法被敌方总部线的【反坦】陆军被动拦截。所有重型坦克与研发装甲单位必定携带。' },
     antipersonnel: { n: '反人员', d: '攻击后选择一个敌方步兵或机动步兵单位，将其【压制】（【隐蔽】单位免疫【压制】）。' },
     ambush: { n: '伏击', d: '每名单位限一次：第一次被敌方单位攻击时，先对其造成等同于自身攻击力的伤害；若击杀敌方，则敌方此次攻击无效。狙击小组必定拥有，突击步兵与精锐步兵约半数卡牌拥有。' },
     heavy_armor: { n: '重甲', d: '减免等同于【重甲】数值的【反坦】/【防空】伤害（含【空军反坦】、【空军防空】）。' },
@@ -35,7 +36,7 @@
     assault: { n: '突击', d: '可直接部署至我方前线，无需先经过预备线。' },
     escort: { n: '护航', d: '敌方空军攻击我方总部线非战斗机单位时，选择一架我方战斗机强制与其交战：双方互相击毁时直接同归于尽（不做 50% 判定）；无论交战结果，该次来袭攻击一律无效。【装弹】中的战斗机无法触发【护航】。' },
     selfdef: { n: '自卫', d: '被敌方战斗机攻击时，反击伤害按【自卫】数值结算，而非自身攻击力。' },
-    engineer: { n: '工程', d: '部署时选择一项：布置陷阱 / 维修装甲 / 赋予【反坦】/ 升级机动步兵。若我方前线被敌军占据，仍可正常触发，但无法布置陷阱（改为总部恢复 3 点生命）。' },
+    engineer: { n: '工程', d: '部署时选择一项：布置陷阱 / 维修装甲 / 为战场上的任意友方单位赋予【反坦】【机动】或【防空】/ 增固单位。若我方前线被敌军占据，仍可正常触发，但无法布置陷阱（改为总部恢复 3 点生命）。' },
     collection: { n: '收缴', d: '可攻击装甲与机械化步兵；消灭敌方单位时，将该单位复制并转为己方阵营加入特色手牌。' },
     lease: { n: '租借', d: '部署时，从开局选定的援助国同兵种单位中随机抽取 3 张，选择 1 张加入特色手牌。' },
     reloading: { n: '装弹', d: '装甲、炮兵与所有空军行动或使用技能后进入【装弹】，下一个己方回合无法攻击；【装弹】期间无法【扫射】、被动拦截或触发【护航】。' }
@@ -44,11 +45,19 @@
   /* 词条分组：规则手册的单位词条 / 状态词条 / 技能词条分栏 */
   const KEYWORD_GROUPS = {
     unit: ['maneuver', 'cover', 'smoke', 'synergy', 'at', 'antiair', 'air_at', 'air_antiair', 'guerrilla',
-      'blockair', 'shelling', 'immobile', 'stealth', 'antipersonnel', 'ambush', 'heavy_armor', 'strive',
+      'blockair', 'shelling', 'immobile', 'stealth', 'camo', 'antipersonnel', 'ambush', 'heavy_armor', 'strive',
       'assault', 'escort', 'selfdef', 'collection', 'lease'],
     status: ['suppress', 'sluggish', 'reloading'],
     skill: ['aoe', 'strafe', 'airsup', 'tankhunt', 'supply', 'repair', 'engineer']
   };
+
+  /* 工程兵 · 增固单位：部署时选择一个友方坦克或步兵，应用其中一项 */
+  const ENGINEER_FORTIFY = [
+    { id: 'armor_heavy', label: '重甲增固', need: 'tank', desc: '选定一个友方坦克，使其重甲 +1；若无重甲则获得【重甲1】。' },
+    { id: 'armor_camo', label: '伪装迷彩', need: 'tank', needTag: 'camo', desc: '选定一个友方坦克，使其获得【伪装迷彩】：无法被敌方总部线【反坦】陆军拦截。' },
+    { id: 'infantry_stealth', label: '隐蔽', need: 'infantry', needTag: 'stealth', desc: '选定一个友方步兵，使其获得【隐蔽】。' },
+    { id: 'infantry_stats', label: '强化', need: 'infantry', desc: '选定一个友方步兵，使其获得 +1ATK、+1DEF。' }
+  ];
 
   /* ---------------- 阵营别类（轴心国 / 同盟国） ---------------- */
   const BLOCS = {
@@ -1010,6 +1019,8 @@
     if (AMBUSH_CERTAIN_TYPES.indexOf(typeId) >= 0 && tags.indexOf('ambush') < 0) tags.push('ambush');
     // 奋战：仅轻型/中型坦克（白名单）固有词条，防空坦克、坦克歼击车、重型坦克不拥有
     if (STRIVE_TYPES.indexOf(typeId) >= 0 && tags.indexOf('strive') < 0) tags.push('strive');
+    // 伪装迷彩：所有重型坦克与研发装甲单位必定携带
+    if (def.cat === 'armor' && (def.armorClass === 'heavy' || def.isResearch) && tags.indexOf('camo') < 0) tags.push('camo');
     return {
       typeId,
       faction: factionId,
@@ -1087,6 +1098,7 @@
   root.CardData = {
     KEYWORDS: KEYWORDS,
     KEYWORD_GROUPS: KEYWORD_GROUPS,
+    ENGINEER_FORTIFY: ENGINEER_FORTIFY,
     BLOCS: BLOCS,
     AID_FACTIONS: ['italy', 'france', 'romania', 'finland'],
     CATS: CATS,

@@ -200,8 +200,10 @@ console.log('6. 开局手牌与填线步兵');
   for (let t = 2; t <= 3; t++) {
     const featuredBefore = g.nonRifleHandCount('player');
     g.startTurn('player');
-    ok(g.nonRifleHandCount('player') === featuredBefore + 1,
-      '第 ' + t + ' 个己方回合只抽 1 张特色牌（' + featuredBefore + '→' + g.nonRifleHandCount('player') + '）');
+    const expected = featuredBefore + 1 + (t % 3 === 0 ? 1 : 0);
+    ok(g.nonRifleHandCount('player') === expected,
+      '第 ' + t + ' 个己方回合抽 1 张特色牌' + (t % 3 === 0 ? '并配发 1 张工程兵' : '') +
+      '（' + featuredBefore + '→' + g.nonRifleHandCount('player') + '）');
     ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 0,
       '第 ' + t + ' 个己方回合不配发歼灭指令（每 4 回合 1 张）');
   }
@@ -213,6 +215,8 @@ console.log('6. 开局手牌与填线步兵');
   g.startTurn('player'); // 第 5 个己方回合
   ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 1, '第 5 个己方回合不重复配发歼灭指令');
   g.startTurn('player'); // 第 6 个己方回合
+  // 第 3 / 6 回合的工程兵会占用特色手牌上限；清理特色手牌后继续验证第 8 回合配发
+  g.S('player').hand = g.S('player').hand.filter(c => c.typeId === 'rifle' || c.typeId === 'navystrike');
   g.startTurn('player'); // 第 7 个己方回合
   g.startTurn('player'); // 第 8 个己方回合
   ok(g.S('player').hand.filter(c => c.typeId === 'navystrike').length === 2,
@@ -403,10 +407,10 @@ console.log('13. 奋战（装甲击杀后再行动）');
 /* ---------- 14. 伏击：狙击小组必定 / 突击步兵与精锐步兵约半数 / 每单位首次触发 / 先手击杀则攻击无效 ---------- */
 console.log('14. 伏击词条（每名单位首次被攻击触发一次）');
 {
-  ok(Object.keys(D.KEYWORDS).length === 32 && !!D.KEYWORDS.ambush && !!D.KEYWORDS.escort && !!D.KEYWORDS.selfdef && !!D.KEYWORDS.assault &&
+  ok(Object.keys(D.KEYWORDS).length === 33 && !!D.KEYWORDS.ambush && !!D.KEYWORDS.escort && !!D.KEYWORDS.selfdef && !!D.KEYWORDS.assault &&
     !!D.KEYWORDS.air_at && !!D.KEYWORDS.air_antiair && !!D.KEYWORDS.engineer && !!D.KEYWORDS.collection &&
-    !!D.KEYWORDS.lease && !!D.KEYWORDS.reloading,
-    '词条总数为 32 且包含【伏击】【护航】【自卫】【突击】【空军反坦】【空军防空】【工程】【收缴】【租借】【装弹】');
+    !!D.KEYWORDS.lease && !!D.KEYWORDS.reloading && !!D.KEYWORDS.camo,
+    '词条总数为 33 且包含【伏击】【护航】【自卫】【突击】【空军反坦】【空军防空】【工程】【收缴】【租借】【装弹】【伪装迷彩】');
   ok((D.KEYWORD_GROUPS.status || []).length === 3 && (D.KEYWORD_GROUPS.skill || []).length === 7,
     '状态词条 3 条（压制/迟滞/装弹）与技能词条 7 条（群伤/扫射/空优/坦猎/补给/维修/工程）分栏');
   const g = fresh('eagle', 'bear');
@@ -974,6 +978,127 @@ console.log('19. 现行新规则（炮兵/迟滞/群伤/研发点）');
   ok(g.state.pending && opts.indexOf('trap') < 0 && opts.indexOf('heal') >= 0,
     '工程兵在我方前线被占时仍触发部署，但无陷阱选项（改为修复总部）');
   g.state.pending = null;
+}
+{
+  /* 工程兵 1.5：赋予【反坦】【机动】【防空】扩展至战场任意友方单位 */
+  const g = fresh('eagle', 'bear');
+  const tank = put(g, 'player', 'mtank', 'front', 0);
+  const rifle = put(g, 'player', 'rifle', 'front', 1);
+  const inf = put(g, 'player', 'elite', 'front', 2);
+  const eng = put(g, 'player', 'engineer', 'reserve', 0);
+  g.onDeploy('player', eng);
+  const ids = ((g.state.pending && g.state.pending.options) || []).map(o => o.id);
+  ok(ids.indexOf('grant_at') >= 0 && ids.indexOf('grant_maneuver') >= 0 &&
+    ids.indexOf('grant_antiair') >= 0 && ids.indexOf('fortify') >= 0,
+  '工程兵提供赋予【反坦】【机动】【防空】与增固单位选项');
+  g.choose('player', 'grant_at', tank.uid);
+  ok(g.hasTag(tank, 'at'), '工程兵可为战场上的非普通步兵单位赋予【反坦】');
+  const eng2 = put(g, 'player', 'engineer', 'reserve', 1);
+  g.onDeploy('player', eng2);
+  g.choose('player', 'grant_maneuver', inf.uid);
+  ok(g.hasTag(inf, 'maneuver') && inf.cat === 'infantry', '赋予【机动】不再把步兵转换为机动步兵');
+  const eng3 = put(g, 'player', 'engineer', 'reserve', 2);
+  g.onDeploy('player', eng3);
+  g.choose('player', 'grant_antiair', tank.uid);
+  ok(g.hasTag(tank, 'antiair'), '工程兵可为战场上任意友方单位赋予【防空】');
+}
+{
+  /* 增固单位：重甲 / 伪装迷彩 / 隐蔽 / +1ATK+1DEF */
+  const g = fresh('eagle', 'bear');
+  const tank = put(g, 'player', 'mtank', 'front', 0);
+  const rifle = put(g, 'player', 'rifle', 'front', 1);
+  let eng = put(g, 'player', 'engineer', 'reserve', 0);
+  g.onDeploy('player', eng);
+  g.choose('player', 'fortify');
+  ok(g.state.pending && g.state.pending.kind === 'engineer_fortify' &&
+    (g.state.pending.options || []).length === 4,
+  '增固单位提供重甲 / 伪装迷彩 / 隐蔽 / 强化 4 项效果');
+  g.choose('player', 'armor_heavy', tank.uid);
+  ok(tank.heavyArmor === 2, '增固：坦克重甲 +1（中型装甲 1 → 2）');
+
+  eng = put(g, 'player', 'engineer', 'reserve', 1);
+  g.onDeploy('player', eng);
+  g.choose('player', 'fortify');
+  g.choose('player', 'armor_camo', tank.uid);
+  ok(g.hasTag(tank, 'camo'), '增固：友方坦克获得【伪装迷彩】');
+
+  eng = put(g, 'player', 'engineer', 'reserve', 2);
+  g.onDeploy('player', eng);
+  g.choose('player', 'fortify');
+  g.choose('player', 'infantry_stealth', rifle.uid);
+  ok(g.hasTag(rifle, 'stealth'), '增固：友方步兵获得【隐蔽】');
+
+  const atk0 = rifle.atk, def0 = rifle.def;
+  eng = put(g, 'player', 'engineer', 'reserve', 3);
+  g.onDeploy('player', eng);
+  g.choose('player', 'fortify');
+  g.choose('player', 'infantry_stats', rifle.uid);
+  ok(rifle.atk === atk0 + 1 && rifle.def === def0 + 1 && rifle.maxDef === def0 + 1,
+    '增固：友方步兵获得 +1ATK、+1DEF（防御上限同步提升）');
+}
+{
+  /* 伪装迷彩：重坦与研发装甲单位必定携带，并免疫总部线反坦拦截 */
+  D.FACTION_ORDER.forEach(fid => {
+    ok(D.buildCard(fid, 'htank').tags.indexOf('camo') >= 0,
+      D.FACTIONS[fid].name + '重型装甲必定携带【伪装迷彩】');
+    const armorResearch = D.getResearchProjects(fid).filter(c => c.cat === 'armor');
+    ok(armorResearch.every(c => c.tags.indexOf('camo') >= 0),
+      D.FACTIONS[fid].name + '全部研发装甲单位携带【伪装迷彩】');
+  });
+  const g = fresh('eagle', 'bear');
+  const gun = put(g, 'player', 'atgun', 'hq', 0); gun.ready = true;
+  const tank = put(g, 'enemy', 'htank', 'front', 0); tank.ready = true;
+  const def0 = tank.def;
+  g.armorReact('enemy', tank);
+  ok(tank.def === def0 && gun.interceptTurn !== g.state.turn,
+    '【伪装迷彩】坦克不会被敌方总部线【反坦】陆军拦截');
+  const plain = put(g, 'enemy', 'mtank', 'front', 1); plain.ready = true;
+  g.armorReact('enemy', plain);
+  ok(plain.def < plain.maxDef, '无【伪装迷彩】的装甲仍会被总部线【反坦】拦截');
+  const target = put(g, 'player', 'rifle', 'front', 2);
+  const pv = g.previewAttack('enemy', tank, { kind: 'unit', uid: target.uid });
+  ok(pv && pv.atIntercept === 0, '战前预判对【伪装迷彩】单位不再显示反坦拦截风险');
+}
+{
+  /* 每 3 个己方回合将 1 张工程兵加入特色陆军手牌 */
+  const g = fresh('eagle', 'bear');
+  g.S('player').hand = [];
+  g.startTurn('player'); // 第 3 个己方回合
+  ok(g.S('player').hand.filter(c => c.typeId === 'engineer').length === 1,
+    '第 3 个己方回合额外获得 1 张工程兵');
+}
+{
+  /* AI：依据场上情况选择不同工程兵效果 */
+  const g1 = fresh('eagle', 'bear');
+  put(g1, 'player', 'rifle', 'front', 0);
+  put(g1, 'enemy', 'fighter', 'hq', 0);
+  const e1 = put(g1, 'player', 'engineer', 'reserve', 0);
+  g1.onDeploy('player', e1);
+  const a1 = AI.resolvePending(g1, 'player', 'hard');
+  ok(a1 && a1.type === 'choose' && a1.optionId === 'grant_antiair',
+    'AI 面对敌方空军且缺少防空时选择赋予【防空】');
+
+  const g2 = fresh('eagle', 'bear');
+  put(g2, 'player', 'rifle', 'front', 0);
+  put(g2, 'enemy', 'mtank', 'front', 0);
+  const e2 = put(g2, 'player', 'engineer', 'reserve', 0);
+  g2.onDeploy('player', e2);
+  const a2 = AI.resolvePending(g2, 'player', 'normal');
+  ok(a2 && a2.type === 'choose' && a2.optionId === 'grant_at',
+    'AI 面对敌方装甲且缺少反坦时选择赋予【反坦】');
+
+  const g3 = fresh('eagle', 'bear');
+  const tank3 = put(g3, 'player', 'mtank', 'front', 0);
+  put(g3, 'enemy', 'atgun', 'hq', 0);
+  const e3 = put(g3, 'player', 'engineer', 'reserve', 0);
+  g3.onDeploy('player', e3);
+  const a3 = AI.resolvePending(g3, 'player', 'hard');
+  ok(a3 && a3.optionId === 'fortify', 'AI 面对敌方总部线反坦时选择增固单位');
+  g3.choose('player', a3.optionId);
+  const a3b = AI.resolvePending(g3, 'player', 'hard');
+  ok(a3b && a3b.optionId === 'armor_camo', 'AI 增固时优先为坦克选择【伪装迷彩】');
+  g3.choose('player', a3b.optionId, a3b.targetUid);
+  ok(g3.hasTag(tank3, 'camo'), 'AI 的增固选择可正常结算');
 }
 {
   const g = fresh('finland', 'bear');

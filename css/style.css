@@ -891,6 +891,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: none; ba
   white-space: nowrap;
 }
 .c-tag.kw-stealth { color: #b8a3ff; border-color: rgba(184,163,255,.55); background: rgba(40,26,68,.85); }
+.c-tag.kw-camo { color: #9fe3b0; border-color: rgba(159,227,176,.6); background: rgba(16,48,30,.88); }
 .c-tag.kw-antipersonnel { color: #ff9c80; border-color: rgba(255,156,128,.55); background: rgba(74,24,18,.85); }
 .c-tag.kw-antiair { color: #7ee3ff; border-color: rgba(126,227,255,.55); background: rgba(16,46,60,.85); }
 .c-tag.kw-maneuver { color: #d8f288; border-color: rgba(216,242,136,.5); }

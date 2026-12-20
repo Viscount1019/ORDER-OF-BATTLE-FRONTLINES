@@ -27,6 +27,7 @@
     if (tag(u, 'aoe')) v += 3;
     if (tag(u, 'tankhunt')) v += 2.4;
     if (tag(u, 'stealth')) v += 1.7;
+    if (tag(u, 'camo')) v += 1.2;
     if (tag(u, 'antipersonnel')) v += 1.5;
     if (tag(u, 'antiair') || tag(u, 'air_antiair')) v += 1.3;
     if (tag(u, 'ambush')) v += 2.2;
@@ -638,21 +639,88 @@
         return { type: 'choose', optionId: targets[0].uid };
       }
       case 'engineer': {
+        const field = game.unitsOf(side).filter(x => x.pos && (x.pos.row === 'front' || x.pos.row === 'reserve'));
+        const tanks = field.filter(x => x.cat === 'armor');
+        const infantry = field.filter(x => x.cat === 'infantry');
+        const options = (p.options || []).map(o => o.id);
+        const has = id => options.indexOf(id) >= 0;
+        const bestBy = (list, score) => list.slice().sort((a, b) => score(b) - score(a))[0];
+        const enemyArmor = game.unitsOf(enemy).filter(u => u.cat === 'armor' || u.mech);
+        const enemyAir = game.unitsOf(enemy).filter(u => u.cat === 'air');
+        const enemyAt = game.unitsOf(enemy).filter(u => tag(u, 'at') || tag(u, 'air_at'));
+        const enemyHQAt = game.unitsOf(enemy).filter(u =>
+          u.pos && u.pos.owner === enemy && u.pos.row === 'hq' && tag(u, 'at'));
         const damaged = game.unitsOf(side).filter(x => (x.cat === 'armor' || (x.cat === 'mobinf' && x.mech)) && x.def < x.maxDef);
-        const rifles = game.unitsOf(side).filter(x => x.typeId === 'rifle');
-        const riflesNoAt = rifles.filter(x => !game.hasTag(x, 'at'));
-        const canTrap = (p.options || []).some(o => o.id === 'trap');
-        if (damaged.length && game.unitsOf(side).filter(x => x.cat === 'armor').length >= 2) {
-          damaged.sort((a, b) => value(b) - value(a));
-          return { type: 'choose', optionId: 'repair', targetUid: damaged[0].uid };
+        const noAt = field.filter(x => !tag(x, 'at') && !tag(x, 'air_at'));
+        const noAA = field.filter(x => !tag(x, 'antiair') && !tag(x, 'air_antiair'));
+        const noCamo = tanks.filter(x => !tag(x, 'camo'));
+
+        const critical = damaged.filter(x => x.def * 2 <= x.maxDef);
+        if (has('repair') && critical.length) {
+          return { type: 'choose', optionId: 'repair', targetUid: bestBy(critical, value).uid };
         }
-        if (canTrap && rifles.length && diff !== 'easy') {
-          rifles.sort((a, b) => b.def - a.def);
-          return { type: 'choose', optionId: 'upgrade', targetUid: rifles[0].uid };
+        if (has('grant_antiair') && enemyAir.length && noAA.length) {
+          return { type: 'choose', optionId: 'grant_antiair', targetUid: bestBy(noAA, u => u.atk + u.def).uid };
         }
-        if (canTrap && game.S(side).hand.length && diff !== 'easy') return { type: 'choose', optionId: 'trap' };
-        if (riflesNoAt.length) return { type: 'choose', optionId: 'grant_at', targetUid: riflesNoAt[0].uid };
-        if ((p.options || []).some(o => o.id === 'heal')) return { type: 'choose', optionId: 'heal' };
+        if (has('fortify') && tanks.length && (enemyHQAt.length || enemyAt.length >= 2) && noCamo.length) {
+          return { type: 'choose', optionId: 'fortify' };
+        }
+        if (has('grant_at') && enemyArmor.length && noAt.length) {
+          return { type: 'choose', optionId: 'grant_at', targetUid: bestBy(noAt, u => u.atk * 1.4 + u.def + value(u) * 0.2).uid };
+        }
+        const enemyFront = game.unitsOnBoardArea(enemy, 'front').filter(u => u.side === enemy).reduce((s, u) => s + value(u), 0);
+        const ownFront = game.unitsOnBoardArea(side, 'front').filter(u => u.side === side).reduce((s, u) => s + value(u), 0);
+        if (has('trap') && diff !== 'easy' && enemyFront > ownFront + 2) return { type: 'choose', optionId: 'trap' };
+        if (has('fortify') && infantry.length && diff !== 'easy') {
+          return { type: 'choose', optionId: 'fortify' };
+        }
+        if (has('grant_maneuver')) {
+          const targets = field.filter(x => !tag(x, 'maneuver') && x.ready && !x.acted);
+          if (targets.length) {
+            return { type: 'choose', optionId: 'grant_maneuver', targetUid: bestBy(targets, u => u.atk * 2 + u.def).uid };
+          }
+        }
+        if (has('repair') && damaged.length) {
+          return { type: 'choose', optionId: 'repair', targetUid: bestBy(damaged, u => (u.maxDef - u.def) * value(u)).uid };
+        }
+        if (has('grant_at') && noAt.length) {
+          return { type: 'choose', optionId: 'grant_at', targetUid: bestBy(noAt, u => u.atk + u.def).uid };
+        }
+        if (has('heal')) return { type: 'choose', optionId: 'heal' };
+        if (has('trap')) return { type: 'choose', optionId: 'trap' };
+        return { type: 'choose', optionId: 'skip' };
+      }
+      case 'engineer_fortify': {
+        const field = game.unitsOf(side).filter(x => x.pos && (x.pos.row === 'front' || x.pos.row === 'reserve'));
+        const tanks = field.filter(x => x.cat === 'armor');
+        const infantry = field.filter(x => x.cat === 'infantry');
+        const options = (p.options || []).map(o => o.id);
+        const has = id => options.indexOf(id) >= 0;
+        const bestBy = (list, score) => list.slice().sort((a, b) => score(b) - score(a))[0];
+        const enemyAt = game.unitsOf(enemy).filter(u => tag(u, 'at') || tag(u, 'air_at'));
+        const enemyHQAt = game.unitsOf(enemy).filter(u =>
+          u.pos && u.pos.owner === enemy && u.pos.row === 'hq' && tag(u, 'at'));
+        const noCamo = tanks.filter(x => !tag(x, 'camo'));
+        const noStealth = infantry.filter(x => !tag(x, 'stealth'));
+        if (has('armor_camo') && noCamo.length && (enemyHQAt.length || enemyAt.length)) {
+          return { type: 'choose', optionId: 'armor_camo', targetUid: bestBy(noCamo, value).uid };
+        }
+        if (has('armor_heavy') && tanks.length && enemyAt.length) {
+          return { type: 'choose', optionId: 'armor_heavy', targetUid: bestBy(tanks, u => value(u) - (u.heavyArmor || 0) * 2).uid };
+        }
+        if (has('infantry_stealth') && noStealth.length &&
+          game.unitsOf(enemy).some(u => tag(u, 'antipersonnel') || tag(u, 'strafe'))) {
+          return { type: 'choose', optionId: 'infantry_stealth', targetUid: bestBy(noStealth, u => u.def * 2 + u.atk).uid };
+        }
+        if (has('armor_camo') && noCamo.length) {
+          return { type: 'choose', optionId: 'armor_camo', targetUid: bestBy(noCamo, value).uid };
+        }
+        if (has('infantry_stats') && infantry.length) {
+          return { type: 'choose', optionId: 'infantry_stats', targetUid: bestBy(infantry, u => u.atk * 2 + u.def).uid };
+        }
+        if (has('armor_heavy') && tanks.length) {
+          return { type: 'choose', optionId: 'armor_heavy', targetUid: bestBy(tanks, value).uid };
+        }
         return { type: 'choose', optionId: 'skip' };
       }
       case 'engineer_trap': {

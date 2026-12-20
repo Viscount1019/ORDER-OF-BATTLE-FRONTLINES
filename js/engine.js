@@ -133,6 +133,23 @@
       return added;
     }
 
+    /** 将 1 张工程兵加入特色陆军手牌；特色手牌已满时自动失效并记录战报 */
+    addEngineerToHand(sideId) {
+      const S = this.S(sideId);
+      const card = D.buildCard(S.faction, 'engineer');
+      card.uid = this.newUid();
+      this.prepareCard(sideId, card);
+      if (this.nonRifleHandCount(sideId) >= HAND_MAX) {
+        this.log(sideId, this.sideName(sideId) + '特色手牌已满，工程兵自动失效（不进入牌库）', 'warn');
+        this.ev({ t: 'burn', side: sideId, count: 1, names: [card.name], source: 'engineer' });
+        return false;
+      }
+      S.hand.push(card);
+      this.log(sideId, '【工程兵】获得 1 张「' + card.name + '」（每 3 个己方回合配发）', 'buff');
+      this.ev({ t: 'drawEngineer', side: sideId, card });
+      return true;
+    }
+
     /**
      * 开局手牌：2 张 0F 初始步兵 + 抽 2 张特色牌。
      * 第 1 个己方回合开始再补 2 张 0F 步兵并抽 1 张特色牌，故首回合共 4 名 0F 步兵 + 3 张特色牌 = 7 张。
@@ -229,6 +246,11 @@
 
     unitsOnBoardArea(owner, row) {
       return this.B(owner, row).filter(Boolean);
+    }
+
+    /** 战场上的友方单位（前线 / 预备线；不含总部线与海军线） */
+    battlefieldUnits(sideId) {
+      return this.unitsOf(sideId).filter(u => u.pos && (u.pos.row === 'front' || u.pos.row === 'reserve'));
     }
 
     hasTag(u, tag) { return u && u.tags && u.tags.indexOf(tag) >= 0; }
@@ -633,12 +655,14 @@
         if (st.over) return;
       }
 
-      // 抽牌规则（正式版 1.3）：每个己方回合开始，加入 2 张 0F 填线步兵并抽 1 张特色牌；
+      // 抽牌规则（正式版 1.5）：每个己方回合开始，加入 2 张 0F 填线步兵并抽 1 张特色牌；
+      // 每 3 个己方回合（第 3、6、9…回合）额外将 1 张工程兵加入特色陆军手牌；
       // 每 4 个己方回合（第 4、8、12…回合）额外配发 1 张海军歼灭指令（正式版 1.4）。
       this.addRiflesToHand(sideId, 2);
       // 罗马尼亚：步兵人海（每回合额外补充 2 张 0F 填线步兵）
       if (S.faction === 'romania') this.addRiflesToHand(sideId, 2);
       this.draw(sideId, 1);
+      if (t % 3 === 0) this.addEngineerToHand(sideId);
       if (t % 4 === 0) this.addNavalStrikeToHand(sideId);
       if (secondFirstTurn) {
         this.draw(sideId, 1);
@@ -656,6 +680,7 @@
       }
       this.log(sideId, '—— ' + this.sideName(sideId) + '的回合开始（F ' + S.f + ' · +2填线步兵 · 抽1特色牌' +
         (S.faction === 'romania' ? ' +2人海填线兵' : '') +
+        (t % 3 === 0 ? ' · +1工程兵' : '') +
         (t % 4 === 0 ? ' · +1歼灭指令' : '') + '）——', 'turn');
       this.ev({ t: 'turn', side: sideId });
     }
@@ -1026,8 +1051,8 @@
           this.hasAntiAir(x) && this.attackPower(x, a) > 0);
         out.aaRisk = interceptLoss(aa);
       }
-      // 2. 预估敌方总部线反坦拦截
-      if (a.cat === 'armor' || a.mech) {
+      // 2. 预估敌方总部线反坦拦截（【伪装迷彩】免疫）
+      if ((a.cat === 'armor' || a.mech) && !this.hasTag(a, 'camo')) {
         const atg = this.unitsOf(enemyId).filter(x =>
           this.interceptReady(x) && x.pos && x.pos.owner === enemyId && x.pos.row === 'hq' &&
           x.cat !== 'air' && x.cat !== 'navy' && this.hasAntiTank(x) && this.attackPower(x, a) > 0);
@@ -1328,22 +1353,29 @@
         return;
       }
       if (u.typeId === 'engineer') {
+        const options = [
+          {
+            id: 'repair', label: '维修装甲', desc: '完全修复一个己方装甲或机械化单位。', need: 'repairable'
+          },
+          {
+            id: 'grant_at', label: '赋予【反坦】', desc: '选择一个战场上的友方单位，使其获得【反坦】。', need: 'battlefield', needTag: 'at'
+          },
+          {
+            id: 'grant_maneuver', label: '赋予【机动】', desc: '选择一个战场上的友方单位，使其获得【机动】。', need: 'battlefield', needTag: 'maneuver'
+          },
+          {
+            id: 'grant_antiair', label: '赋予【防空】', desc: '选择一个战场上的友方单位，使其获得【防空】。', need: 'battlefield', needTag: 'antiair'
+          },
+          {
+            id: 'fortify', label: '增固单位', desc: '选择一个友方坦克或步兵，进行重甲 / 伪装迷彩 / 隐蔽 / 强化增固。', need: 'fortify'
+          }
+        ];
+        options.unshift(this.frontFallen(sideId)
+          ? { id: 'heal', label: '修复总部', desc: '我方前线被敌军占据，无法布置陷阱：为总部恢复 3 点生命。' }
+          : { id: 'trap', label: '布置陷阱', desc: '从全部陷阱卡中选择一张，布置到己方前线（覆盖整条战线）。' });
         this.state.pending = {
           side: sideId, kind: 'engineer', unitUid: u.uid,
-          label: '工程兵：选择一项部署效果',
-          options: this.frontFallen(sideId)
-            ? [
-              { id: 'heal', label: '修复总部', desc: '我方前线被敌军占据，无法布置陷阱：为总部恢复 3 点生命。' },
-              { id: 'repair', label: '维修装甲', desc: '完全修复一个己方装甲或机械化单位。', need: 'repairable' },
-              { id: 'grant_at', label: '赋予反坦', desc: '使一个普通步兵获得【反坦】。', need: 'rifle' },
-              { id: 'upgrade', label: '升级机动步兵', desc: '将一个普通步兵升级为普通机动步兵（可立即行动）。', need: 'rifle' }
-            ]
-            : [
-              { id: 'trap', label: '布置陷阱', desc: '从全部陷阱卡中选择一张，布置到己方前线（覆盖整条战线）。' },
-              { id: 'repair', label: '维修装甲', desc: '完全修复一个己方装甲或机械化单位。', need: 'repairable' },
-              { id: 'grant_at', label: '赋予反坦', desc: '使一个普通步兵获得【反坦】。', need: 'rifle' },
-              { id: 'upgrade', label: '升级机动步兵', desc: '将一个普通步兵升级为普通机动步兵（可立即行动）。', need: 'rifle' }
-            ]
+          label: '工程兵：选择一项部署效果', options
         };
         S.pendingUnit = u;
       }
@@ -1972,6 +2004,8 @@
     armorReact(sideId, u) {
       if (!u || u.dead) return;
       if (u.cat !== 'armor' && !u.mech) return;
+      // 【伪装迷彩】：无法被敌方总部线【反坦】陆军被动拦截
+      if (this.hasTag(u, 'camo')) return;
       const enemyId = this.other(sideId);
       const atGuards = this.unitsOf(enemyId).filter(x =>
         this.interceptReady(x) &&
@@ -2273,7 +2307,16 @@
             this.log(sideId, '【工程兵】为总部恢复3点生命', 'buff');
             return true;
           }
-          if (optionId === 'repair' || optionId === 'grant_at' || optionId === 'upgrade') {
+          if (optionId === 'fortify') {
+            this.state.pending = {
+              side: sideId, kind: 'engineer_fortify', unitUid: p.unitUid,
+              options: D.ENGINEER_FORTIFY.map(o => Object.assign({}, o)),
+              label: '增固单位：选择一项增固效果'
+            };
+            return true;
+          }
+          const grantTags = { grant_at: 'at', grant_maneuver: 'maneuver', grant_antiair: 'antiair' };
+          if (optionId === 'repair' || grantTags[optionId]) {
             if (!targetUid) fail('需要选择目标');
             const t = this.findUnit(sideId, targetUid);
             if (!t) fail('目标无效');
@@ -2283,20 +2326,11 @@
               this.log(sideId, '【工程兵】维修「' + t.name + '」至满防御', 'buff');
               this.ev({ t: 'heal', unit: t.uid });
             } else {
-              if (t.typeId !== 'rifle') fail('只能选择普通步兵');
-              if (optionId === 'grant_at') {
-                if (this.hasTag(t, 'at')) fail('该单位已具有反坦');
-                t.tags.push('at');
-                this.log(sideId, '【工程兵】「' + t.name + '」获得【反坦】', 'buff');
-              } else {
-                t.cat = 'mobinf';
-                t.name = '普通机动步兵';
-                t.tags = ['maneuver'];
-                t.ready = true;
-                t.acted = false;
-                t.immobile = false;
-                this.log(sideId, '【工程兵】「' + t.name + '」升级为机动步兵', 'buff');
-              }
+              if (!(t.pos && (t.pos.row === 'front' || t.pos.row === 'reserve'))) fail('只能选择战场上的友方单位');
+              const grantTag = grantTags[optionId];
+              if (this.hasTag(t, grantTag)) fail('该单位已具有【' + D.KEYWORDS[grantTag].n + '】');
+              t.tags.push(grantTag);
+              this.log(sideId, '【工程兵】「' + t.name + '」获得【' + D.KEYWORDS[grantTag].n + '】', 'buff');
               this.ev({ t: 'buff', unit: t.uid });
             }
             done();
@@ -2304,6 +2338,36 @@
           }
           fail('未知选项');
           break;
+        }
+        case 'engineer_fortify': {
+          if (!targetUid) fail('需要选择目标');
+          const def = (D.ENGINEER_FORTIFY || []).find(o => o.id === optionId);
+          if (!def) fail('无效的增固效果');
+          const t = this.findUnit(sideId, targetUid);
+          if (!t) fail('目标无效');
+          if (def.need === 'tank' && t.cat !== 'armor') fail('该效果只能选择友方坦克');
+          if (def.need === 'infantry' && t.cat !== 'infantry') fail('该效果只能选择友方步兵');
+          if (def.needTag && this.hasTag(t, def.needTag)) fail('该单位已具有【' + D.KEYWORDS[def.needTag].n + '】');
+          if (optionId === 'armor_heavy') {
+            t.heavyArmor = (t.heavyArmor || 0) + 1;
+            this.log(sideId, '【工程兵·增固】「' + t.name + '」重甲提升至 ' + t.heavyArmor, 'buff');
+          } else if (optionId === 'armor_camo') {
+            t.tags.push('camo');
+            this.log(sideId, '【工程兵·增固】「' + t.name + '」获得【伪装迷彩】', 'buff');
+          } else if (optionId === 'infantry_stealth') {
+            t.tags.push('stealth');
+            this.log(sideId, '【工程兵·增固】「' + t.name + '」获得【隐蔽】', 'buff');
+          } else if (optionId === 'infantry_stats') {
+            t.atk += 1;
+            t.def += 1;
+            t.maxDef += 1;
+            this.log(sideId, '【工程兵·增固】「' + t.name + '」获得 +1ATK / +1DEF（当前 ' + t.atk + '/' + t.def + '）', 'buff');
+          } else {
+            fail('未知的增固效果');
+          }
+          this.ev({ t: 'buff', unit: t.uid });
+          done();
+          return true;
         }
         case 'engineer_trap': {
           const kind = optionId;
