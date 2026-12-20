@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0c100e">
-<meta name="description" content="《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》正式版 1.5 游戏介绍：十大二战阵营、60 张特色牌库、33 条词条、14 场历史战役与全新工程兵体系。">
-<title>战斗序列：战线 · 正式版 1.5 游戏介绍</title>
+<meta name="description" content="《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》正式版 1.6 游戏介绍：十大二战阵营、60 张特色牌库、33 条词条、14 场历史战役、阵营音乐介绍与工程兵体系。">
+<title>战斗序列：战线 · 正式版 1.6 游戏介绍</title>
 <style>
 /* =============================================================
- *  《战斗序列：战线》正式版 1.5 · 单页介绍
+ *  《战斗序列：战线》正式版 1.6 · 单页介绍
  *  全部样式内联，零外部依赖；视觉沿用游戏内军工橄榄 / 黄铜仪表
  * ============================================================= */
 @font-face {
@@ -425,7 +425,7 @@ section { scroll-margin-top: 72px; }
   background: linear-gradient(180deg, var(--brass), transparent);
 }
 
-/* ------------------------------ 1.5 更新 ------------------------------ */
+/* ------------------------------ 1.6 更新 ------------------------------ */
 .update-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -495,6 +495,55 @@ section { scroll-margin-top: 72px; }
   color: var(--dim);
 }
 .update-note b { color: var(--brass2); letter-spacing: .08em; }
+
+/* 十国军乐乐曲表 */
+.music-roster {
+  margin-top: 20px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brass);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(160deg, rgba(207, 165, 86, .055), transparent 46%),
+    linear-gradient(180deg, var(--panel2), var(--panel));
+}
+.music-roster-head {
+  font: 700 11px/1 var(--mono);
+  letter-spacing: .2em;
+  color: var(--brass2);
+}
+.music-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+.music-item {
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .02);
+}
+.music-item .mi-country {
+  font: 700 9.5px/1.3 var(--mono);
+  letter-spacing: .1em;
+  color: var(--brass);
+}
+.music-item b {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.music-item em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--dim2);
+}
 
 /* ------------------------------ 快速概览 ------------------------------ */
 .overview {
@@ -1306,6 +1355,7 @@ section { scroll-margin-top: 72px; }
   }
 }
 @media (max-width: 1080px) {
+  .music-roster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .faction-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .campaign-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 22px; }
@@ -1320,6 +1370,7 @@ section { scroll-margin-top: 72px; }
   .overview, .battle-layout, .start-layout { grid-template-columns: 1fr; }
   .update-grid { grid-template-columns: repeat(2, 1fr); }
   .update-card, .update-card.wide { grid-column: span 1; }
+  .music-roster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .keyword-layout { grid-template-columns: 1fr; }
   .keyword-aside { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
@@ -1359,7 +1410,7 @@ section { scroll-margin-top: 72px; }
   .deploy-actions .btn { flex: 1 1 100%; }
 }
 @media (max-width: 430px) {
-  .update-grid, .faction-grid, .campaign-grid { grid-template-columns: 1fr; }
+  .update-grid, .faction-grid, .campaign-grid, .music-roster-grid { grid-template-columns: 1fr; }
   .hero-stats { grid-template-columns: 1fr 1fr; }
   .timeline { grid-template-columns: 1fr; }
   .timeline::before { display: block; left: 5px; right: auto; top: 18px; bottom: 10px; width: 1px; height: auto; }
@@ -1388,7 +1439,7 @@ section { scroll-margin-top: 72px; }
       </span>
     </a>
     <nav class="topnav" aria-label="页面导航">
-      <a href="#update">1.5 更新</a>
+      <a href="#update">1.6 更新</a>
       <a href="#overview">概览</a>
       <a href="#factions">十阵营</a>
       <a href="#battlefield">战线机制</a>
@@ -1407,7 +1458,7 @@ section { scroll-margin-top: 72px; }
   <section class="hero" aria-label="游戏首屏">
     <div class="hero-bg" aria-hidden="true"></div>
     <div class="hero-inner">
-      <div class="hero-tag"><span class="dot"></span>正式版 1.5 · 已发布</div>
+      <div class="hero-tag"><span class="dot"></span>正式版 1.6 · 已发布</div>
       <h1>战斗序列：<span>战线</span></h1>
       <div class="hero-en">ORDER OF BATTLE: FRONTLINES</div>
       <div class="hero-rule" aria-hidden="true"></div>
@@ -1436,77 +1487,84 @@ section { scroll-margin-top: 72px; }
     <div class="hero-scroll" aria-hidden="true">SCROLL · 战区档案</div>
   </section>
 
-  <!-- ================= 1.5 更新 ================= -->
+  <!-- ================= 1.6 更新 ================= -->
   <section class="section" id="update">
     <div class="wrap">
       <div class="section-head">
         <div>
-          <div class="eyebrow">Version 1.5 · Field Report</div>
-          <h2 class="section-title">工程兵革命 · <em>1.5 版本更新</em></h2>
+          <div class="eyebrow">Version 1.6 · Field Report</div>
+          <h2 class="section-title">十国军乐档案 · <em>1.6 版本更新</em></h2>
         </div>
         <p class="section-desc">
-          正式版 1.5 围绕工程兵与装甲防护展开：新增【伪装迷彩】词条、增固单位效果、
-          工程兵周期补给，并让 AI 学会依据战场态势选择工程方案。
+          正式版 1.6 为主菜单新增「阵营音乐介绍」：集中展示十国阵营的军乐曲目、原文曲名与简介，
+          并可直接试听切换；开场播放器、主菜单音乐盒与介绍页文本同步更新。
         </p>
       </div>
 
       <div class="update-grid">
         <article class="update-card wide">
           <div class="no">01</div>
-          <h3>工程兵赋予效果<span>全面扩展</span></h3>
+          <h3>主菜单 · <span>阵营音乐介绍</span></h3>
           <p>
-            赋予【反坦】的范围扩展至<b>战场（前线 / 预备线）任意友方单位</b>；
-            原「升级机动步兵」改为赋予<b>【机动】</b>，并新增赋予<b>【防空】</b>。
-            工程兵不再只是修车工，而是能临场改写整条战线攻防关系的战术节点。
+            主菜单顶部新增<b>「阵营音乐介绍」</b>按钮，弹窗以表格列出十国阵营的军乐名称、
+            原文曲名与曲目简介。每一行都附带<b>「试听」</b>按钮，点击后立即切换主菜单 BGM，
+            并与底部「阵营军乐」下拉及本地偏好保持同步。
           </p>
-          <span class="tag">反坦 · 机动 · 防空</span>
+          <span class="tag">十国曲目 · 一键试听</span>
         </article>
 
         <article class="update-card wide">
           <div class="no">02</div>
-          <h3>新词条<span>【伪装迷彩】</span></h3>
+          <h3>音乐盒名称<span>同步更新</span></h3>
           <p>
-            <b>所有重型坦克与研发装甲单位必定携带</b>，无法被敌方总部线的【反坦】陆军被动拦截。
-            战前预判会同步排除该风险，重型装甲的突进路线因此更加可靠。
+            开场界面左下角播放器与主菜单底部「阵营军乐」下拉的选项，由阵营代号改为
+            <b>国家（军乐名称）</b>格式；进入战斗后仍会自动切换为玩家阵营军乐，
+            返回菜单后恢复所选曲目。
           </p>
-          <span class="tag">重甲渗透 · 免疫总部线反坦</span>
+          <span class="tag">开场播放器 · 主菜单音乐盒</span>
         </article>
 
         <article class="update-card">
           <div class="no">03</div>
-          <h3>工程兵 · <span>增固单位</span></h3>
+          <h3>曲目表<span>集中维护</span></h3>
           <p>
-            部署时可选择增固：友方坦克<b>重甲 +1</b> 或获得【伪装迷彩】；
-            友方步兵获得【隐蔽】或 <b>+1ATK / +1DEF</b>。
+            阵营音乐介绍弹窗与「试听」按钮共用同一份曲目数据，
+            确保军乐名称、原文曲名与简介保持一致。
           </p>
-          <span class="tag">六种部署效果</span>
+          <span class="tag">名称与简介一致</span>
         </article>
 
         <article class="update-card">
           <div class="no">04</div>
-          <h3>周期补给 · <span>每 3 回合</span></h3>
+          <h3>版本与文本<span>同步 1.6</span></h3>
           <p>
-            每 3 个己方回合（第 3、6、9… 回合）额外将 <b>1 张工程兵</b> 加入特色陆军手牌；
-            手牌已满时自动失效。
+            开始界面、主菜单、历史战役页与介绍页的版本标识统一升级为
+            <b>正式版 1.6</b>，README 与更新日志同步记录本次音乐系统更新。
           </p>
-          <span class="tag">工程兵持续在场</span>
+          <span class="tag">版本标识 · 游戏文本</span>
         </article>
+      </div>
 
-        <article class="update-card">
-          <div class="no">05</div>
-          <h3>AI 工程<span>态势决策</span></h3>
-          <p>
-            AI 会依据敌方<b>空军、装甲与总部线反坦态势</b>，选择不同的工程兵效果与增固目标，
-            让每一张工程兵都成为有意图的战术回应。
-          </p>
-          <span class="tag">更聪明的对手</span>
-        </article>
+      <div class="music-roster" aria-label="十国阵营军乐曲目">
+        <div class="music-roster-head">FACTION MUSIC ROSTER · 十国军乐</div>
+        <div class="music-roster-grid">
+          <div class="music-item"><span class="mi-country">德国 · GERMANY</span><b>SS部队在敌境前进</b><em>SS marschiert in Feindesland</em></div>
+          <div class="music-item"><span class="mi-country">意大利 · ITALY</span><b>姑娘再见吧</b><em>Bella ciao</em></div>
+          <div class="music-item"><span class="mi-country">日本 · JAPAN</span><b>雪中进军</b><em>雪の進軍</em></div>
+          <div class="music-item"><span class="mi-country">芬兰 · FINLAND</span><b>萨基雅尔维的波尔卡</b><em>Säkkijärven polkka</em></div>
+          <div class="music-item"><span class="mi-country">罗马尼亚 · ROMANIA</span><b>战斗之歌</b><em>Cântec de luptă</em></div>
+          <div class="music-item"><span class="mi-country">中国 · CHINA</span><b>长城谣</b><em>长城谣</em></div>
+          <div class="music-item"><span class="mi-country">美国 · UNITED STATES</span><b>共和国战歌</b><em>Battle Hymn of the Republic</em></div>
+          <div class="music-item"><span class="mi-country">英国 · UNITED KINGDOM</span><b>统治吧！不列颠尼亚！</b><em>Rule, Britannia!</em></div>
+          <div class="music-item"><span class="mi-country">苏联 · SOVIET UNION</span><b>喀秋莎</b><em>Katyusha</em></div>
+          <div class="music-item"><span class="mi-country">法国 · FRANCE</span><b>马赛曲</b><em>La Marseillaise</em></div>
+        </div>
       </div>
 
       <div class="update-note">
         <b>同步更新</b>
-        <span>规则手册 · 牌库阅览 · 新手教程提示 · 回合战报 · 297 项规则断言</span>
-        <span>版本标识已显示于开始界面、主菜单与历史战役页</span>
+        <span>主菜单 · 开场播放器 · 主菜单音乐盒 · 游戏介绍页 · README 与更新日志</span>
+        <span>版本标识已升级为正式版 1.6</span>
       </div>
     </div>
   </section>
@@ -1559,7 +1617,7 @@ section { scroll-margin-top: 72px; }
           <div class="spec-row"><span>界面语言</span><b>简体中文 / 繁體中文</b></div>
           <div class="spec-row"><span>窗口建议</span><b>≥ 1440 × 900</b></div>
           <div class="spec-row"><span>启动方式</span><b>双击 index.html</b></div>
-          <div class="spec-row"><span>当前版本</span><b><em>正式版 1.5</em></b></div>
+          <div class="spec-row"><span>当前版本</span><b><em>正式版 1.6</em></b></div>
         </aside>
       </div>
     </div>
@@ -2140,13 +2198,13 @@ section { scroll-margin-top: 72px; }
             <div class="key-row"><span class="kbd">悬停</span>战前预判</div>
           </div>
           <div class="require">
-            <b>运行要求：</b>正式版 1.5 仅支持桌面端，建议窗口 ≥ 1440×900。
+            <b>运行要求：</b>正式版 1.6 仅支持桌面端，建议窗口 ≥ 1440×900。
             推荐 Chrome / Edge；进入牌局时会自动请求浏览器全屏，若被策略拒绝则静默回退为普通窗口。
             字体优先使用本机「民国报纸字体」，并附带项目内 TTF 供 http 部署时加载。
           </div>
           <div class="download-box">
             <div class="txt">
-              <b>战斗序列：战线 · 正式版 1.5</b>
+              <b>战斗序列：战线 · 正式版 1.6</b>
               <span>GitHub Pages 在线开战 · 无需安装</span>
             </div>
             <a class="btn primary" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">在线开战 ↗</a>
@@ -2162,7 +2220,7 @@ section { scroll-margin-top: 72px; }
       <div class="section-head">
         <div>
           <div class="eyebrow">Version History · 版本沿革</div>
-          <h2 class="section-title">从 1.0 到 1.5 · <em>持续打磨的战线</em></h2>
+          <h2 class="section-title">从 1.0 到 1.6 · <em>持续打磨的战线</em></h2>
         </div>
         <p class="section-desc">
           每一次版本更新都同步规则手册、牌库阅览、新手教程、回合战报与自动化断言，
@@ -2191,9 +2249,13 @@ section { scroll-margin-top: 72px; }
           <b>1.4</b><span>正式版</span>
           <p>海军歼灭指令调整为每 4 个己方回合配发 1 张，更及时地应对突入预备线的敌军。</p>
         </div>
-        <div class="tl-item current">
-          <b>1.5</b><span>当前版本</span>
+        <div class="tl-item">
+          <b>1.5</b><span>正式版</span>
           <p>工程兵赋予效果扩展、增固单位、新词条【伪装迷彩】、每 3 回合工程兵补给与 AI 工程态势决策。</p>
+        </div>
+        <div class="tl-item current">
+          <b>1.6</b><span>当前版本</span>
+          <p>主菜单新增阵营音乐介绍与试听，开场播放器、主菜单音乐盒曲目名称同步更新。</p>
         </div>
       </div>
     </div>
@@ -2248,7 +2310,7 @@ section { scroll-margin-top: 72px; }
         <a href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">在线游戏 ↗</a>
         <a href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
         <a href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES/blob/main/README.md" target="_blank" rel="noopener">规则与文档</a>
-        <a href="#update">1.5 更新</a>
+        <a href="#update">1.6 更新</a>
         <a href="#top">返回顶部</a>
       </nav>
     </div>
@@ -2257,7 +2319,7 @@ section { scroll-margin-top: 72px; }
         独立设计者 <b>Viscount</b> · 纯前端零依赖卡牌策略游戏 · 资源托管于 <b>GitHub Pages</b>
       </div>
       <div>
-        <span class="footer-ver">正式版 1.5</span>
+        <span class="footer-ver">正式版 1.6</span>
         &nbsp; 战斗序列：战线 · 单页介绍
       </div>
     </div>

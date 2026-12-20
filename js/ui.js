@@ -675,6 +675,19 @@
     eagle: 'GERMANY', italy: 'ITALY', sakura: 'JAPAN', romania: 'ROMANIA', finland: 'FINLAND',
     dragon: 'CHINA', white_eagle: 'UNITED STATES', bear: 'SOVIET UNION', lion: 'UNITED KINGDOM', france: 'FRANCE'
   };
+  /* 十国阵营军乐（正式版 1.6）：阵营音乐介绍曲目表与音乐盒名称同步 */
+  const FACTION_MUSIC = {
+    eagle: { title: 'SS部队在敌境前进', original: 'SS marschiert in Feindesland', desc: '二战时期德军传唱最广的军乐之一。' },
+    italy: { title: '姑娘再见吧', original: 'Bella ciao', desc: '意大利反战歌曲，旋律在世界范围内广为流传。' },
+    sakura: { title: '雪中进军', original: '雪の進軍', desc: '日本陆军军歌，1937 年发表。' },
+    romania: { title: '战斗之歌', original: 'Cântec de luptă', desc: '罗马尼亚军队进行曲，常用于行军与阅兵。' },
+    finland: { title: '萨基雅尔维的波尔卡', original: 'Säkkijärven polkka', desc: '芬兰著名波尔卡，因继续战争中的电台干扰行动而闻名。' },
+    dragon: { title: '长城谣', original: '长城谣', desc: '中国抗战时期歌曲，1937 年创作。' },
+    white_eagle: { title: '共和国战歌', original: 'Battle Hymn of the Republic', desc: '美国爱国歌曲，南北战争时期广为流传。' },
+    bear: { title: '喀秋莎', original: 'Katyusha', desc: '苏联经典歌曲，1938 年创作。' },
+    lion: { title: '统治吧！不列颠尼亚！', original: 'Rule, Britannia!', desc: '英国爱国歌曲，源自 1740 年同名 masque。' },
+    france: { title: '马赛曲', original: 'La Marseillaise', desc: '法国国歌，1792 年创作。' }
+  };
   const SPLASH_BACKGROUNDS = {
     eagle: 'assets/bg/eagle.jpg', italy: 'assets/bg/italy.png', sakura: 'assets/bg/sakura.jpg',
     romania: 'assets/bg/romania.png', finland: 'assets/bg/finland.png', dragon: 'assets/bg/dragon.jpg',
@@ -808,6 +821,7 @@
   UI.I18N = I18N;
   UI.BGM = BGM;
   UI.SPLASH_BGM = SPLASH_BGM;
+  UI.FACTION_MUSIC = FACTION_MUSIC;
   UI.MEDALS = MEDALS;
   UI.render = render;
   UI.setSel = setSel;
@@ -1299,6 +1313,8 @@
       }
     });
     $('btnRulesMenu').addEventListener('click', () => openRules());
+    const musicIntroBtn = $('btnMusicIntro');
+    if (musicIntroBtn) musicIntroBtn.addEventListener('click', openMusicIntroModal);
     const deckViewBtn = $('btnDeckView');
     if (deckViewBtn) deckViewBtn.addEventListener('click', () => openDeckModal(UI.faction || 'eagle'));
     const tutBtn = $('btnTutorial');
@@ -1853,6 +1869,48 @@
     };
     if (D.hasAidMechanic(camp.playerFaction)) openAidSelect(go);
     else go();
+  }
+
+  function openMusicIntroModal() {
+    const rows = D.FACTION_ORDER.map(fid => {
+      const f = D.FACTIONS[fid];
+      const m = FACTION_MUSIC[fid];
+      if (!f || !m) return '';
+      return `<tr>
+        <td><b style="color:${f.accent}">${f.name}</b></td>
+        <td>${f.code || FACTION_EN[fid]}</td>
+        <td class="music-title">${m.title}<em>${m.original}</em></td>
+        <td class="music-desc">${m.desc}</td>
+        <td><button class="btn tiny ghost" data-music-pick="${fid}" title="切换主菜单军乐并试听">试听</button></td>
+      </tr>`;
+    }).join('');
+    openModal({
+      title: '阵 营 音 乐 介 绍 · FACTION MUSIC',
+      body: `<div class="music-intro">
+        <p class="music-intro-lead">十国阵营各自选用一首具有时代印记的军乐作为开场与主菜单 BGM。点击「试听」可立即切换主菜单曲目，并与底部「阵营军乐」下拉及本地偏好同步。</p>
+        <table class="stats-table music-table">
+          <tr><th>阵营</th><th>代号</th><th>军乐名称</th><th>曲目简介</th><th>试听</th></tr>
+          ${rows}
+        </table>
+        <div class="music-intro-note">开场界面左下角播放器与主菜单底部「阵营军乐」下拉均已同步上述曲目名称；进入战斗后会自动切换为玩家阵营军乐。</div>
+      </div>`,
+      foot: '<button class="btn" data-close="1">关闭</button>',
+      wide: true,
+      closable: true,
+      onBodyClick: (e) => {
+        const pick = e.target.closest('[data-music-pick]');
+        if (!pick) return;
+        const fid = pick.dataset.musicPick;
+        if (!BGM.files[fid]) return;
+        BGM.menuFaction = fid;
+        BGM.setMenuFaction(fid);
+        const menuSel = $('menuBgmSelect');
+        if (menuSel) menuSel.value = fid;
+        PREFS.save({ menuBgmFaction: fid });
+        toast('已切换主菜单军乐：' + FACTION_MUSIC[fid].title);
+      },
+      onFootClick: (e, close) => { if (e.target.closest('[data-close]')) close(); }
+    });
   }
 
   function openStatsModal() {

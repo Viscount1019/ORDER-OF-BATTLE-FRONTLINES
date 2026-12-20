@@ -1570,6 +1570,23 @@ body.is-dragging .slot.drop-ok { outline: 2px solid #7ee89c; outline-offset: -2p
 .stats-table th, .stats-table td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; }
 .stats-table th { color: var(--brass2); font-size: 11px; }
 
+/* 阵营音乐介绍 */
+.music-intro-lead {
+  margin: 0 0 10px; padding: 9px 12px;
+  border: 1px solid rgba(207,165,86,.32); border-left: 3px solid var(--brass);
+  border-radius: 7px; background: rgba(207,165,86,.06);
+  font-size: 12px; line-height: 1.6; color: var(--dim);
+}
+.music-table td { vertical-align: middle; }
+.music-table .music-title { color: var(--ink); font-weight: 700; white-space: nowrap; }
+.music-table .music-title em {
+  display: block; margin-top: 2px; font-style: normal; font-weight: 400;
+  font-size: 10px; color: var(--dim2); white-space: normal;
+}
+.music-table .music-desc { color: var(--dim); line-height: 1.55; }
+.music-table .btn.tiny { padding: 3px 9px; white-space: nowrap; }
+.music-intro-note { margin-top: 10px; font-size: 11px; line-height: 1.6; color: var(--dim2); }
+
 /* 勋章墙 */
 .medal-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;

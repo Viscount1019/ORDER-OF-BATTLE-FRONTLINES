@@ -65,9 +65,13 @@ function ok(cond, msg) {
       options: document.querySelectorAll('#splashMusicSelect option').length,
       faction: UI.SPLASH_BGM.faction,
       active: UI.splashActive,
-      selected: document.getElementById('splashMusicSelect').value
+      selected: document.getElementById('splashMusicSelect').value,
+      italyLabel: document.querySelector('#splashMusicSelect option[value="italy"]').textContent,
+      usLabel: document.querySelector('#menuBgmSelect option[value="white_eagle"]').textContent
     }))()`);
     ok(initial.options === 10, '开场播放器提供十国军乐选项');
+    ok(initial.italyLabel === '意大利（姑娘再见吧）' && initial.usLabel === '美国（共和国战歌）',
+      '开场播放器与主菜单音乐盒显示军乐名称');
     ok(initial.active === true && initial.faction === 'italy' && initial.selected === 'italy',
       '开场页默认选中并播放意大利军乐');
 
@@ -101,6 +105,35 @@ function ok(cond, msg) {
     ok(after.splashAudio === false && after.bgmFaction === 'eagle' && after.menuFaction === 'eagle' &&
       after.mode === 'menu' && /eagle\.mp3$/i.test(after.src),
       '所选德国军乐由主菜单 BGM 接管并继续播放');
+
+    const musicIntro = await evaluate(`(() => {
+      document.getElementById('btnMusicIntro').click();
+      const text = document.getElementById('modalBody').textContent;
+      return {
+        hidden: document.getElementById('modalRoot').classList.contains('hidden'),
+        title: document.getElementById('modalTitle').textContent,
+        rows: document.querySelectorAll('[data-music-pick]').length,
+        hasAll: ['SS部队在敌境前进', '姑娘再见吧', '雪中进军', '萨基雅尔维的波尔卡', '战斗之歌',
+          '长城谣', '共和国战歌', '统治吧！不列颠尼亚！', '喀秋莎', '马赛曲'].every(t => text.includes(t))
+      };
+    })()`);
+    ok(musicIntro.hidden === false && musicIntro.title.includes('阵 营 音 乐 介 绍'),
+      '主菜单「阵营音乐介绍」按钮打开音乐介绍弹窗');
+    ok(musicIntro.rows === 10 && musicIntro.hasAll,
+      '音乐介绍弹窗列出十国军乐曲目与简介');
+
+    const pick = await evaluate(`(() => {
+      const btn = document.querySelector('[data-music-pick="france"]');
+      if (!btn) return null;
+      btn.click();
+      return {
+        menuFaction: UI.BGM.menuFaction,
+        menuSelected: document.getElementById('menuBgmSelect').value,
+        splashSelected: document.getElementById('splashMusicSelect').value
+      };
+    })()`);
+    ok(pick && pick.menuFaction === 'france' && pick.menuSelected === 'france',
+      '音乐介绍弹窗「试听」切换主菜单军乐并同步下拉');
     ok(exceptions.length === 0, '运行期间无 JavaScript 异常' + (exceptions.length ? '：' + exceptions[0] : ''));
   } finally {
     try { ws.close(); } catch (e) { }
