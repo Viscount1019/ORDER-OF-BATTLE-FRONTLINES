@@ -1,0 +1,2270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c100e">
+<meta name="description" content="《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》正式版 1.5 游戏介绍：十大二战阵营、60 张特色牌库、33 条词条、14 场历史战役与全新工程兵体系。">
+<title>战斗序列：战线 · 正式版 1.5 游戏介绍</title>
+<style>
+/* =============================================================
+ *  《战斗序列：战线》正式版 1.5 · 单页介绍
+ *  全部样式内联，零外部依赖；视觉沿用游戏内军工橄榄 / 黄铜仪表
+ * ============================================================= */
+@font-face {
+  font-family: "MinBao News";
+  src: local("Old Newspapers Sung"), local("Old Newspapers"), local("民国报纸字体"),
+       url("https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/fonts/minbao-1939.ttf") format("truetype");
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #0c100e;
+  --bg2: #090c0a;
+  --table: #131916;
+  --table2: #19211d;
+  --panel: #141a17;
+  --panel2: #1c2420;
+  --ink: #eee8da;
+  --dim: #9ba59b;
+  --dim2: #667369;
+  --line: #2b3630;
+  --line2: #3d4d44;
+  --brass: #cfa556;
+  --brass2: #f0d394;
+  --brass-dark: #7a5f2a;
+  --good: #6fd08a;
+  --move: #63c5df;
+  --bad: #e85d54;
+  --warn: #ebb352;
+  --axis: #c9a05c;
+  --allies: #6fa8b8;
+  --font: "MinBao News", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "MinBao News", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --max: 1180px;
+  --radius: 10px;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background:
+    radial-gradient(ellipse 1200px 700px at 50% -10%, rgba(207, 165, 86, .07), transparent 70%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(207, 165, 86, .018) 0 1px, transparent 1px 46px),
+    repeating-linear-gradient(90deg, rgba(207, 165, 86, .018) 0 1px, transparent 1px 46px);
+  mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 92%);
+}
+::selection { background: rgba(207, 165, 86, .35); color: #fff; }
+img { max-width: 100%; display: block; }
+a { color: var(--brass2); text-decoration: none; }
+a:hover { color: #fff; }
+h1, h2, h3, h4, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, a { -webkit-tap-highlight-color: transparent; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #0a0e0c; }
+::-webkit-scrollbar-thumb { background: #2c3831; border-radius: 8px; border: 2px solid #0a0e0c; }
+::-webkit-scrollbar-thumb:hover { background: var(--brass-dark); }
+
+/* ------------------------------ 顶栏 ------------------------------ */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(9, 12, 10, .88);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(14px) saturate(1.1);
+}
+.topbar-inner {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 11px 22px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.topbar-brand { display: flex; align-items: center; gap: 11px; flex: none; }
+.brand-seal {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--brass);
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: .04em;
+  color: var(--brass2);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(207, 165, 86, .22), transparent 70%),
+    #111713;
+  box-shadow: inset 0 0 0 3px rgba(207, 165, 86, .07);
+}
+.brand-copy { display: flex; flex-direction: column; line-height: 1.2; }
+.brand-copy b { font-size: 14px; letter-spacing: .18em; }
+.brand-copy span { font-size: 9px; letter-spacing: .2em; color: var(--dim2); font-weight: 700; }
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.topnav::-webkit-scrollbar { display: none; }
+.topnav a {
+  padding: 6px 11px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  letter-spacing: .1em;
+  color: var(--dim);
+  white-space: nowrap;
+  transition: .16s;
+}
+.topnav a:hover { color: var(--brass2); background: rgba(207, 165, 86, .08); }
+.topnav .nav-ver {
+  color: #191306;
+  background: linear-gradient(180deg, #e5c378, #bd903d);
+  font-weight: 900;
+  padding: 5px 10px;
+}
+.topnav .nav-ver:hover { color: #191306; filter: brightness(1.08); }
+
+/* ------------------------------ 通用版式 ------------------------------ */
+.wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 22px;
+}
+section { scroll-margin-top: 72px; }
+.section { padding: 82px 0 18px; }
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 18px;
+  margin-bottom: 30px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.section-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 92px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--brass), transparent);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .26em;
+  color: var(--brass);
+  text-transform: uppercase;
+}
+.eyebrow::before { content: ""; width: 18px; height: 1px; background: var(--brass); opacity: .8; }
+.section-title {
+  margin-top: 6px;
+  font-size: clamp(25px, 3vw, 36px);
+  line-height: 1.2;
+  letter-spacing: .06em;
+  font-weight: 900;
+}
+.section-title em { font-style: normal; color: var(--brass2); }
+.section-desc {
+  max-width: 430px;
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: var(--dim);
+  text-align: right;
+}
+.lead { color: var(--dim); font-size: 15px; line-height: 1.9; }
+.mono { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+.kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 6px;
+  border: 1px solid var(--line2);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #111713;
+  color: var(--brass2);
+  font-size: 11.5px;
+  line-height: 1.6;
+  text-align: center;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid rgba(207, 165, 86, .32);
+  border-radius: 999px;
+  background: rgba(207, 165, 86, .07);
+  color: var(--brass2);
+  font-size: 11px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+/* ------------------------------ 首屏 ------------------------------ */
+.hero {
+  position: relative;
+  min-height: min(88vh, 820px);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: #080b09;
+}
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  background: url("https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/assets/bg/italy.png") center 42% / cover no-repeat;
+  filter: saturate(.92) contrast(1.03);
+  transform: scale(1.02);
+  animation: heroDrift 26s ease-in-out infinite alternate;
+}
+@keyframes heroDrift {
+  from { transform: scale(1.02) translate3d(0, 0, 0); }
+  to { transform: scale(1.07) translate3d(0, -1.2%, 0); }
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(6, 9, 7, .95) 0%, rgba(6, 9, 7, .78) 38%, rgba(6, 9, 7, .28) 72%, rgba(6, 9, 7, .62) 100%),
+    linear-gradient(180deg, rgba(6, 9, 7, .5), transparent 30%, rgba(6, 9, 7, .86) 96%);
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(207, 165, 86, .04) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(207, 165, 86, .04) 0 1px, transparent 1px 44px);
+  mask-image: radial-gradient(ellipse at 40% 50%, #000 20%, transparent 82%);
+}
+.hero-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 84px 22px 58px;
+}
+.hero-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 13px;
+  border: 1px solid rgba(207, 165, 86, .55);
+  border-radius: 999px;
+  background: rgba(9, 12, 10, .62);
+  color: var(--brass2);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .22em;
+}
+.hero-tag .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 10px var(--good);
+  animation: pulse 2.2s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.hero h1 {
+  margin-top: 20px;
+  font-size: clamp(44px, 7vw, 84px);
+  line-height: 1.04;
+  letter-spacing: .05em;
+  font-weight: 900;
+  text-shadow: 0 6px 34px rgba(0, 0, 0, .65);
+}
+.hero h1 span { color: var(--brass2); }
+.hero-en {
+  margin-top: 10px;
+  font-size: clamp(13px, 1.5vw, 18px);
+  font-weight: 800;
+  letter-spacing: .38em;
+  color: var(--dim);
+}
+.hero-rule {
+  width: 74px;
+  height: 2px;
+  margin: 24px 0;
+  background: linear-gradient(90deg, var(--brass), transparent);
+}
+.hero-desc {
+  max-width: 590px;
+  font-size: 15.5px;
+  line-height: 1.95;
+  color: #c9d1c7;
+}
+.hero-desc b { color: var(--ink); font-weight: 900; }
+.hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  margin-top: 24px;
+  font-size: 12px;
+  color: var(--dim);
+  letter-spacing: .08em;
+}
+.hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
+.hero-meta i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brass);
+  font-style: normal;
+}
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 26px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #222b26, #161d19);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  white-space: nowrap;
+  transition: .18s;
+}
+.btn:hover { border-color: var(--brass); color: #fff; transform: translateY(-1px); }
+.btn.primary {
+  border-color: #f4dca5;
+  background: linear-gradient(180deg, #e5c378 0%, #bd903d 100%);
+  color: #191306;
+  box-shadow: 0 8px 26px rgba(207, 165, 86, .28), inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+.btn.primary:hover { filter: brightness(1.07); color: #191306; }
+.btn.ghost { background: rgba(255, 255, 255, .035); }
+.hero-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 44px;
+  border: 1px solid rgba(207, 165, 86, .22);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(207, 165, 86, .18);
+  backdrop-filter: blur(6px);
+}
+.hero-stat {
+  padding: 15px 18px;
+  background: rgba(11, 15, 12, .76);
+}
+.hero-stat b {
+  display: block;
+  font-size: clamp(22px, 2.6vw, 30px);
+  line-height: 1.15;
+  color: var(--brass2);
+  letter-spacing: .03em;
+}
+.hero-stat span {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  letter-spacing: .16em;
+  color: var(--dim);
+}
+.hero-scroll {
+  position: absolute;
+  z-index: 2;
+  right: 30px;
+  bottom: 26px;
+  writing-mode: vertical-rl;
+  font-size: 9.5px;
+  letter-spacing: .3em;
+  color: var(--dim2);
+}
+.hero-scroll::after {
+  content: "";
+  display: block;
+  width: 1px;
+  height: 44px;
+  margin: 10px auto 0;
+  background: linear-gradient(180deg, var(--brass), transparent);
+}
+
+/* ------------------------------ 1.5 更新 ------------------------------ */
+.update-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+}
+.update-card {
+  position: relative;
+  grid-column: span 2;
+  padding: 22px 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(160deg, rgba(207, 165, 86, .055), transparent 46%),
+    linear-gradient(180deg, var(--panel2), var(--panel));
+  overflow: hidden;
+  transition: .22s;
+}
+.update-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(207, 165, 86, .5);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .38);
+}
+.update-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(180deg, var(--brass), transparent);
+  opacity: .7;
+}
+.update-card.wide { grid-column: span 3; }
+.update-card .no {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 900;
+  color: rgba(207, 165, 86, .24);
+  letter-spacing: .02em;
+}
+.update-card h3 {
+  margin-top: 8px;
+  font-size: 17px;
+  letter-spacing: .08em;
+  line-height: 1.4;
+}
+.update-card h3 span { color: var(--brass2); }
+.update-card p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--dim);
+}
+.update-card p b { color: var(--ink); font-weight: 800; }
+.update-card .tag { margin-top: 12px; }
+.update-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 18px;
+  padding: 13px 16px;
+  border: 1px dashed rgba(207, 165, 86, .3);
+  border-radius: 7px;
+  background: rgba(207, 165, 86, .045);
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.update-note b { color: var(--brass2); letter-spacing: .08em; }
+
+/* ------------------------------ 快速概览 ------------------------------ */
+.overview {
+  display: grid;
+  grid-template-columns: 1.1fr .9fr;
+  gap: 26px;
+  align-items: stretch;
+}
+.overview-main {
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+}
+.overview-main h3 {
+  font-size: 21px;
+  letter-spacing: .08em;
+  line-height: 1.45;
+}
+.overview-main h3 em { font-style: normal; color: var(--brass2); }
+.overview-main p { margin-top: 12px; font-size: 14px; line-height: 1.95; color: var(--dim); }
+.overview-main p b { color: var(--ink); }
+.overview-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.overview-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .022);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+.overview-list li b { color: var(--ink); font-weight: 800; }
+.overview-list li::before {
+  content: "◆";
+  flex: none;
+  margin-top: 1px;
+  font-size: 8px;
+  color: var(--brass);
+}
+.spec-panel {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #101612;
+  overflow: hidden;
+}
+.spec-head {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(207, 165, 86, .06);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .22em;
+  color: var(--brass);
+}
+.spec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 18px;
+  border-bottom: 1px solid rgba(43, 54, 48, .65);
+  font-size: 13px;
+  color: var(--dim);
+}
+.spec-row:last-child { border-bottom: 0; }
+.spec-row b {
+  color: var(--ink);
+  font-size: 13.5px;
+  letter-spacing: .06em;
+  text-align: right;
+}
+.spec-row b em { font-style: normal; color: var(--brass2); }
+
+/* ------------------------------ 阵营 ------------------------------ */
+.bloc-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 26px 0 14px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .24em;
+  color: var(--dim);
+}
+.bloc-head::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.bloc-head .flag {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #0c100e;
+  background: var(--brass);
+}
+.bloc-head.allies .flag { background: var(--allies); }
+.faction-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.faction {
+  position: relative;
+  padding: 17px 15px 15px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  overflow: hidden;
+  transition: .2s;
+}
+.faction::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--fc, var(--brass));
+  opacity: .85;
+}
+.faction::after {
+  content: "";
+  position: absolute;
+  right: -28px;
+  top: -28px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--fc, var(--brass)) 22%, transparent), transparent 70%);
+  opacity: .6;
+}
+.faction:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--fc, var(--brass)) 55%, var(--line));
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .32);
+}
+.faction-top { display: flex; align-items: center; gap: 9px; }
+.faction-seal {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--fc, var(--brass)) 65%, transparent);
+  border-radius: 5px;
+  color: var(--fc, var(--brass2));
+  background: color-mix(in srgb, var(--fc, var(--brass)) 12%, #0d120f);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .02em;
+}
+.faction-name { line-height: 1.25; }
+.faction-name b { display: block; font-size: 14.5px; letter-spacing: .08em; }
+.faction-name span { display: block; font-size: 9px; letter-spacing: .16em; color: var(--dim2); }
+.faction-trait {
+  margin-top: 12px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--dim);
+}
+.faction-trait b { color: var(--fc, var(--brass2)); font-weight: 800; }
+.faction-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 11px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line);
+  font-size: 10.5px;
+  color: var(--dim2);
+}
+.faction-foot .rifle { color: var(--ink); }
+
+/* ------------------------------ 战线机制 ------------------------------ */
+.battle-layout {
+  display: grid;
+  grid-template-columns: 1.05fr .95fr;
+  gap: 26px;
+  align-items: start;
+}
+.board {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(180deg, rgba(207, 165, 86, .03), transparent 40%),
+    #0d1310;
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, .35);
+}
+.board-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .22em;
+  color: var(--dim2);
+}
+.board-label b { color: var(--brass); }
+.board-side {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding: 9px 0;
+}
+.board-side.enemy { opacity: .82; }
+.side-stamp {
+  flex: none;
+  width: 52px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .02);
+  color: var(--dim2);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+.side-lines { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.line-row {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.line-name {
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--dim2);
+  text-align: right;
+  white-space: nowrap;
+}
+.line-cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.cell {
+  height: 25px;
+  border: 1px solid rgba(61, 77, 68, .55);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, .018);
+}
+.cell.fill { border-color: rgba(111, 208, 138, .3); background: rgba(111, 208, 138, .08); }
+.cell.enemy-fill { border-color: rgba(232, 93, 84, .32); background: rgba(232, 93, 84, .08); }
+.cell.hq {
+  border-color: rgba(207, 165, 86, .55);
+  background: rgba(207, 165, 86, .16);
+  box-shadow: inset 0 0 12px rgba(207, 165, 86, .18);
+}
+.cell.navy { border-color: rgba(79, 163, 161, .38); background: rgba(79, 163, 161, .1); }
+.board-mid {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 7px 0;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .28em;
+  color: var(--brass);
+  white-space: nowrap;
+}
+.board-mid::before, .board-mid::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(207, 165, 86, .55), transparent);
+}
+.board-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  font-size: 10px;
+  color: var(--dim2);
+}
+.board-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.board-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+  font-style: normal;
+}
+.mechanics { display: grid; gap: 10px; }
+.mech {
+  display: flex;
+  gap: 14px;
+  padding: 15px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  transition: .2s;
+}
+.mech:hover { border-color: rgba(207, 165, 86, .38); transform: translateX(2px); }
+.mech-ico {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(207, 165, 86, .35);
+  border-radius: 5px;
+  background: rgba(207, 165, 86, .07);
+  color: var(--brass2);
+  font-size: 13px;
+  font-weight: 900;
+}
+.mech h4 { font-size: 14px; letter-spacing: .08em; }
+.mech h4 span { color: var(--brass2); font-weight: 800; }
+.mech p { margin-top: 3px; font-size: 12px; line-height: 1.7; color: var(--dim); }
+.mech p b { color: var(--ink); font-weight: 800; }
+
+/* ------------------------------ 词条体系 ------------------------------ */
+.keyword-layout {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 22px;
+  align-items: start;
+}
+.keyword-aside {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+}
+.keyword-aside .big {
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--brass2);
+}
+.keyword-aside h3 { margin-top: 8px; font-size: 17px; letter-spacing: .1em; }
+.keyword-aside p { margin-top: 9px; font-size: 12px; line-height: 1.8; color: var(--dim); }
+.keyword-aside .tag { margin-top: 12px; }
+.keyword-groups { display: grid; gap: 14px; }
+.kw-group {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .016);
+}
+.kw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .18em;
+  color: var(--brass);
+}
+.kw-head span { font-size: 10px; color: var(--dim2); letter-spacing: .08em; }
+.kw-list { display: flex; flex-wrap: wrap; gap: 7px; }
+.kw {
+  padding: 3px 10px;
+  border: 1px solid rgba(207, 165, 86, .24);
+  border-radius: 4px;
+  background: rgba(207, 165, 86, .05);
+  color: var(--ink);
+  font-size: 12px;
+  letter-spacing: .06em;
+  transition: .16s;
+}
+.kw:hover { border-color: var(--brass); background: rgba(207, 165, 86, .14); color: var(--brass2); }
+.kw.status { border-color: rgba(235, 179, 82, .28); }
+.kw.skill { border-color: rgba(99, 197, 223, .28); }
+.kw.new {
+  border-color: rgba(111, 208, 138, .55);
+  background: rgba(111, 208, 138, .1);
+  color: #b7efc7;
+  position: relative;
+}
+.kw.new::after {
+  content: "1.5";
+  position: absolute;
+  top: -8px;
+  right: -5px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--good);
+  color: #07130b;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: .02em;
+  line-height: 1.4;
+}
+
+/* ------------------------------ 特色系统 ------------------------------ */
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.feature-card {
+  position: relative;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  overflow: hidden;
+  transition: .2s;
+}
+.feature-card:hover {
+  border-color: rgba(207, 165, 86, .42);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, .3);
+}
+.feature-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.feature-ico {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(207, 165, 86, .38);
+  border-radius: 6px;
+  background: rgba(207, 165, 86, .07);
+  color: var(--brass2);
+  font-size: 15px;
+  font-weight: 900;
+}
+.feature-no { font-size: 10px; letter-spacing: .2em; color: var(--dim2); }
+.feature-card h3 { margin-top: 14px; font-size: 16.5px; letter-spacing: .08em; }
+.feature-card h3 span { color: var(--brass2); }
+.feature-card p { margin-top: 7px; font-size: 12.5px; line-height: 1.8; color: var(--dim); }
+.feature-card p b { color: var(--ink); }
+.feature-card .mini-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+.feature-card .mini-tags .tag { font-size: 10px; padding: 0 7px; }
+
+/* ------------------------------ 历史战役 ------------------------------ */
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.campaign {
+  position: relative;
+  padding: 14px 15px;
+  border: 1px solid var(--line);
+  border-left: 2px solid rgba(207, 165, 86, .45);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .018);
+  transition: .18s;
+}
+.campaign:hover {
+  border-color: rgba(207, 165, 86, .5);
+  background: rgba(207, 165, 86, .05);
+  transform: translateY(-2px);
+}
+.campaign b { display: block; font-size: 14px; letter-spacing: .06em; }
+.campaign span { display: block; margin-top: 3px; font-size: 10px; letter-spacing: .1em; color: var(--brass); }
+.campaign p { margin-top: 6px; font-size: 11.5px; line-height: 1.6; color: var(--dim); }
+.campaign-note {
+  margin-top: 16px;
+  padding: 13px 16px;
+  border: 1px dashed rgba(207, 165, 86, .3);
+  border-radius: 7px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--dim);
+}
+.campaign-note b { color: var(--brass2); }
+
+/* ------------------------------ 影像档案 ------------------------------ */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 12px;
+}
+.shot {
+  position: relative;
+  grid-column: span 6;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0a0e0c;
+}
+.shot.wide { grid-column: span 6; }
+.shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(.9) contrast(1.02);
+  transition: transform .45s ease, filter .45s ease;
+}
+.shot:hover img { transform: scale(1.025); filter: saturate(1.05) contrast(1.04); }
+.shot figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 32px 15px 12px;
+  background: linear-gradient(180deg, transparent, rgba(5, 8, 6, .92));
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  color: #d8ded4;
+}
+.shot figcaption b { display: block; font-size: 13px; color: #fff; letter-spacing: .1em; }
+.shot::after {
+  content: "ARCHIVE";
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  padding: 1px 6px;
+  border: 1px solid rgba(207, 165, 86, .5);
+  border-radius: 3px;
+  background: rgba(8, 11, 9, .62);
+  color: var(--brass2);
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: .16em;
+}
+
+/* ------------------------------ 快速上手 ------------------------------ */
+.start-layout {
+  display: grid;
+  grid-template-columns: 1.05fr .95fr;
+  gap: 26px;
+  align-items: start;
+}
+.steps { display: grid; gap: 0; }
+.step {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 14px;
+  padding: 15px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.step:last-child { border-bottom: 0; }
+.step-no {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(207, 165, 86, .45);
+  border-radius: 50%;
+  background: rgba(207, 165, 86, .06);
+  color: var(--brass2);
+  font-size: 14px;
+  font-weight: 900;
+}
+.step h4 { font-size: 14.5px; letter-spacing: .06em; }
+.step p { margin-top: 3px; font-size: 12.5px; line-height: 1.75; color: var(--dim); }
+.step p b { color: var(--ink); }
+.start-panel {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+}
+.start-panel h3 { font-size: 15px; letter-spacing: .1em; }
+.start-panel > p { margin-top: 6px; font-size: 12px; color: var(--dim); line-height: 1.7; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, .02);
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.key-row .kbd { flex: none; }
+.require {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px dashed var(--line);
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: var(--dim2);
+}
+.require b { color: var(--brass2); }
+.download-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid rgba(207, 165, 86, .32);
+  border-radius: 8px;
+  background: rgba(207, 165, 86, .055);
+}
+.download-box .txt { flex: 1; min-width: 180px; }
+.download-box b { display: block; font-size: 13px; letter-spacing: .06em; }
+.download-box span { display: block; font-size: 11px; color: var(--dim); }
+.download-box .btn { padding: 8px 16px; font-size: 12px; }
+
+/* ------------------------------ 版本沿革 ------------------------------ */
+.timeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0;
+  padding: 8px 0 2px;
+}
+.timeline::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 17px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(207, 165, 86, .15), rgba(207, 165, 86, .55), rgba(207, 165, 86, .15));
+}
+.tl-item { position: relative; padding: 32px 14px 0 0; }
+.tl-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--brass);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 4px rgba(207, 165, 86, .08);
+}
+.tl-item.current::before {
+  background: var(--brass);
+  box-shadow: 0 0 0 4px rgba(207, 165, 86, .18), 0 0 18px rgba(207, 165, 86, .6);
+}
+.tl-item b { display: block; font-size: 15px; letter-spacing: .08em; color: var(--brass2); }
+.tl-item span { display: block; font-size: 9.5px; letter-spacing: .14em; color: var(--dim2); }
+.tl-item p { margin-top: 7px; font-size: 11.5px; line-height: 1.7; color: var(--dim); }
+.tl-item.current b { color: #fff; }
+.tl-item.current p { color: #c3cdc1; }
+
+/* ------------------------------ 页脚 ------------------------------ */
+.footer {
+  position: relative;
+  z-index: 1;
+  margin-top: 88px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(207, 165, 86, .04), transparent 40%), #080b09;
+}
+.footer-inner { max-width: var(--max); margin: 0 auto; padding: 42px 22px 30px; }
+.footer-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.footer-brand h3 { font-size: 22px; letter-spacing: .12em; line-height: 1.4; }
+.footer-brand h3 span { color: var(--brass2); }
+.footer-brand p { margin-top: 5px; font-size: 10px; letter-spacing: .24em; color: var(--dim2); }
+.footer-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.footer-links a {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 11.5px;
+  letter-spacing: .08em;
+  color: var(--dim);
+  transition: .16s;
+}
+.footer-links a:hover { border-color: var(--brass); color: var(--brass2); }
+.footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding-top: 20px;
+  font-size: 11px;
+  color: var(--dim2);
+}
+.footer-bottom b { color: var(--brass2); font-weight: 800; }
+.footer-ver {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #e5c378, #bd903d);
+  color: #191306;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .12em;
+}
+
+/* ------------------------------ 游戏入口 ------------------------------ */
+.deploy-section { padding-top: 46px; }
+.deploy {
+  position: relative;
+  min-height: 380px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(207, 165, 86, .42);
+  border-radius: 14px;
+  background: #0a0e0c;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, .48), inset 0 0 0 4px rgba(207, 165, 86, .035);
+}
+.deploy-bg {
+  position: absolute;
+  inset: 0;
+  background: url("https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/game-wide.png") center / cover no-repeat;
+  opacity: .45;
+  filter: saturate(.78) contrast(1.06);
+  transform: scale(1.02);
+  transition: transform 8s ease;
+}
+.deploy:hover .deploy-bg { transform: scale(1.06); }
+.deploy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(7, 10, 8, .98) 0%, rgba(7, 10, 8, .9) 44%, rgba(7, 10, 8, .42) 100%),
+    linear-gradient(180deg, rgba(7, 10, 8, .2), rgba(7, 10, 8, .82));
+}
+.deploy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(207, 165, 86, .035) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, rgba(207, 165, 86, .035) 0 1px, transparent 1px 40px);
+  mask-image: radial-gradient(ellipse at 30% 50%, #000 15%, transparent 80%);
+}
+.deploy-content {
+  position: relative;
+  z-index: 2;
+  max-width: 720px;
+  padding: 46px 48px;
+}
+.deploy-content h2 {
+  margin-top: 8px;
+  font-size: clamp(29px, 3.8vw, 46px);
+  line-height: 1.16;
+  letter-spacing: .05em;
+  font-weight: 900;
+}
+.deploy-content h2 em { font-style: normal; color: var(--brass2); }
+.deploy-content > p {
+  max-width: 580px;
+  margin-top: 13px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #c0c9bf;
+}
+.deploy-content > p b { color: var(--ink); }
+.deploy-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 25px; }
+.deploy-actions .btn { padding: 13px 28px; font-size: 14px; }
+.deploy-actions .btn .arrow { font-size: 16px; line-height: 1; }
+.deploy-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 18px;
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  color: var(--dim2);
+}
+.deploy-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.deploy-meta span::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.deploy-stamp {
+  position: absolute;
+  z-index: 2;
+  right: 38px;
+  bottom: 30px;
+  padding: 8px 14px;
+  border: 1px solid rgba(207, 165, 86, .55);
+  border-radius: 4px;
+  color: var(--brass2);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .24em;
+  text-align: center;
+  transform: rotate(-5deg);
+  background: rgba(8, 11, 9, .55);
+  box-shadow: inset 0 0 0 3px rgba(207, 165, 86, .07);
+}
+.deploy-stamp b { display: block; font-size: 15px; letter-spacing: .16em; }
+.deploy-stamp span { display: block; margin-top: 2px; font-size: 8px; color: var(--dim); }
+
+/* ------------------------------ 动效与响应式 ------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}
+@media (max-width: 1080px) {
+  .faction-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .campaign-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 22px; }
+  .timeline::before { display: none; }
+  .tl-item { padding-top: 24px; }
+}
+@media (max-width: 920px) {
+  .section { padding-top: 62px; }
+  .section-head { display: block; }
+  .section-desc { margin-top: 10px; text-align: left; }
+  .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview, .battle-layout, .start-layout { grid-template-columns: 1fr; }
+  .update-grid { grid-template-columns: repeat(2, 1fr); }
+  .update-card, .update-card.wide { grid-column: span 1; }
+  .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keyword-layout { grid-template-columns: 1fr; }
+  .keyword-aside { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .keyword-aside .big { font-size: 44px; }
+  .gallery .shot, .gallery .shot.wide { grid-column: span 6; }
+  .topnav a { padding: 5px 8px; font-size: 11.5px; }
+  .deploy-stamp { display: none; }
+  .deploy-content { padding: 36px 30px; }
+}
+@media (max-width: 680px) {
+  body { font-size: 15px; }
+  .topbar-inner { padding: 9px 14px; gap: 10px; }
+  .brand-copy span { display: none; }
+  .topnav { gap: 0; }
+  .topnav a { font-size: 11px; padding: 5px 7px; letter-spacing: .04em; }
+  .wrap, .hero-inner { padding-left: 16px; padding-right: 16px; }
+  .hero { min-height: 640px; }
+  .hero h1 { font-size: clamp(38px, 12vw, 54px); }
+  .hero-en { letter-spacing: .24em; font-size: 11px; }
+  .hero-desc { font-size: 14px; }
+  .hero-scroll { display: none; }
+  .update-grid, .faction-grid, .campaign-grid { grid-template-columns: 1fr 1fr; }
+  .feature-grid { grid-template-columns: 1fr; }
+  .overview { gap: 14px; }
+  .overview-list { grid-template-columns: 1fr; }
+  .overview-main, .start-panel, .board { padding: 18px; }
+  .gallery .shot, .gallery .shot.wide { grid-column: span 12; }
+  .timeline { grid-template-columns: 1fr 1fr; }
+  .keys { grid-template-columns: 1fr; }
+  .footer-top { display: block; }
+  .footer-links { margin-top: 18px; }
+  .line-row { grid-template-columns: 44px 1fr; }
+  .side-stamp { width: 32px; font-size: 8px; }
+  .board { padding: 12px; }
+  .deploy { min-height: 0; }
+  .deploy-content { padding: 30px 20px; }
+  .deploy-actions .btn { flex: 1 1 100%; }
+}
+@media (max-width: 430px) {
+  .update-grid, .faction-grid, .campaign-grid { grid-template-columns: 1fr; }
+  .hero-stats { grid-template-columns: 1fr 1fr; }
+  .timeline { grid-template-columns: 1fr; }
+  .timeline::before { display: block; left: 5px; right: auto; top: 18px; bottom: 10px; width: 1px; height: auto; }
+  .tl-item { padding: 0 0 18px 26px; }
+  .tl-item::before { left: 0; top: 4px; }
+}
+@media print {
+  .topbar, .hero-scroll, .footer-links, .btn { display: none !important; }
+  body { background: #fff; color: #111; }
+  .hero { min-height: auto; }
+  .hero-bg { display: none; }
+  section { break-inside: avoid; }
+}
+
+</style>
+</head>
+<body>
+<!-- ================= 顶栏 ================= -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="topbar-brand" href="#top" aria-label="返回页面顶部">
+      <span class="brand-seal">序</span>
+      <span class="brand-copy">
+        <b>战斗序列：战线</b>
+        <span>ORDER OF BATTLE · FRONTLINES</span>
+      </span>
+    </a>
+    <nav class="topnav" aria-label="页面导航">
+      <a href="#update">1.5 更新</a>
+      <a href="#overview">概览</a>
+      <a href="#factions">十阵营</a>
+      <a href="#battlefield">战线机制</a>
+      <a href="#keywords">词条</a>
+      <a href="#campaigns">战役</a>
+      <a href="#gallery">影像</a>
+      <a href="#start">上手</a>
+      <a href="#play">游戏入口</a>
+      <a class="nav-ver" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">进入游戏 ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ================= 首屏 ================= -->
+  <section class="hero" aria-label="游戏首屏">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-tag"><span class="dot"></span>正式版 1.5 · 已发布</div>
+      <h1>战斗序列：<span>战线</span></h1>
+      <div class="hero-en">ORDER OF BATTLE: FRONTLINES</div>
+      <div class="hero-rule" aria-hidden="true"></div>
+      <p class="hero-desc">
+        一款纯前端、零依赖、可离线运行的<b>二战阵营卡牌策略游戏</b>。十大阵营、六十张特色牌库、
+        三十三条词条、十四场历史战役——在六列战线上调兵遣将，摧毁敌方总部，
+        用一副牌重演 1939—1945 的钢铁洪流。
+      </p>
+      <div class="hero-meta">
+        <span><i></i>独立设计者 Viscount</span>
+        <span><i></i>HTML + CSS + 原生 JS</span>
+        <span><i></i>桌面端 · 建议 1440×900 以上</span>
+        <span><i></i>简体 / 繁體中文</span>
+      </div>
+      <div class="hero-actions">
+        <a class="btn primary" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">进入战场 <span aria-hidden="true">↗</span></a>
+        <a class="btn" href="#play">前往游戏入口</a>
+        <a class="btn ghost" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/promo/%E6%88%98%E6%96%97%E5%BA%8F%E5%88%97-%E6%88%98%E7%BA%BF-%E5%AE%A3%E4%BC%A0%E7%89%871.0.mp4" target="_blank" rel="noopener">▶ 观看宣传片</a>
+      </div>
+      <div class="hero-stats" aria-label="游戏核心数据">
+        <div class="hero-stat"><b>10</b><span>二战阵营</span></div>
+        <div class="hero-stat"><b>60</b><span>每阵营牌库</span></div>
+        <div class="hero-stat"><b>84</b><span>兵种模板</span></div>
+        <div class="hero-stat"><b>33</b><span>战术词条</span></div>
+      </div>
+    </div>
+    <div class="hero-scroll" aria-hidden="true">SCROLL · 战区档案</div>
+  </section>
+
+  <!-- ================= 1.5 更新 ================= -->
+  <section class="section" id="update">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Version 1.5 · Field Report</div>
+          <h2 class="section-title">工程兵革命 · <em>1.5 版本更新</em></h2>
+        </div>
+        <p class="section-desc">
+          正式版 1.5 围绕工程兵与装甲防护展开：新增【伪装迷彩】词条、增固单位效果、
+          工程兵周期补给，并让 AI 学会依据战场态势选择工程方案。
+        </p>
+      </div>
+
+      <div class="update-grid">
+        <article class="update-card wide">
+          <div class="no">01</div>
+          <h3>工程兵赋予效果<span>全面扩展</span></h3>
+          <p>
+            赋予【反坦】的范围扩展至<b>战场（前线 / 预备线）任意友方单位</b>；
+            原「升级机动步兵」改为赋予<b>【机动】</b>，并新增赋予<b>【防空】</b>。
+            工程兵不再只是修车工，而是能临场改写整条战线攻防关系的战术节点。
+          </p>
+          <span class="tag">反坦 · 机动 · 防空</span>
+        </article>
+
+        <article class="update-card wide">
+          <div class="no">02</div>
+          <h3>新词条<span>【伪装迷彩】</span></h3>
+          <p>
+            <b>所有重型坦克与研发装甲单位必定携带</b>，无法被敌方总部线的【反坦】陆军被动拦截。
+            战前预判会同步排除该风险，重型装甲的突进路线因此更加可靠。
+          </p>
+          <span class="tag">重甲渗透 · 免疫总部线反坦</span>
+        </article>
+
+        <article class="update-card">
+          <div class="no">03</div>
+          <h3>工程兵 · <span>增固单位</span></h3>
+          <p>
+            部署时可选择增固：友方坦克<b>重甲 +1</b> 或获得【伪装迷彩】；
+            友方步兵获得【隐蔽】或 <b>+1ATK / +1DEF</b>。
+          </p>
+          <span class="tag">六种部署效果</span>
+        </article>
+
+        <article class="update-card">
+          <div class="no">04</div>
+          <h3>周期补给 · <span>每 3 回合</span></h3>
+          <p>
+            每 3 个己方回合（第 3、6、9… 回合）额外将 <b>1 张工程兵</b> 加入特色陆军手牌；
+            手牌已满时自动失效。
+          </p>
+          <span class="tag">工程兵持续在场</span>
+        </article>
+
+        <article class="update-card">
+          <div class="no">05</div>
+          <h3>AI 工程<span>态势决策</span></h3>
+          <p>
+            AI 会依据敌方<b>空军、装甲与总部线反坦态势</b>，选择不同的工程兵效果与增固目标，
+            让每一张工程兵都成为有意图的战术回应。
+          </p>
+          <span class="tag">更聪明的对手</span>
+        </article>
+      </div>
+
+      <div class="update-note">
+        <b>同步更新</b>
+        <span>规则手册 · 牌库阅览 · 新手教程提示 · 回合战报 · 297 项规则断言</span>
+        <span>版本标识已显示于开始界面、主菜单与历史战役页</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 游戏概览 ================= -->
+  <section class="section" id="overview">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Game Overview · 作战简报</div>
+          <h2 class="section-title">把整条战线 · <em>装进一副牌</em></h2>
+        </div>
+        <p class="section-desc">
+          没有服务器、没有安装包、没有外部素材依赖。双击即玩，规则完整，
+          AI 会部署、进攻、护航、研发与撤退。
+        </p>
+      </div>
+
+      <div class="overview">
+        <article class="overview-main">
+          <h3>十国阵营 · 六列战线 · <em>一套自洽的战争机器</em></h3>
+          <p>
+            每局先随机决定先后手，再从本阵营 <b>3 张将领卡</b> 与 <b>3 张战术卡</b> 中各选 1 张。
+            全军的部署费用与油费共用同一个 <b>F 经费池</b>；单位沿同列推进，从前线突破、突入敌方预备线，
+            最终摧毁 <b>35 点耐久</b> 的敌方总部。
+          </p>
+          <p>
+            装甲需要装弹、轻型与中型坦克拥有奋战、炮兵免反击、空军分工明确、海军指令不结束回合——
+            每一条规则都在迫使你为下一步留出余量。
+          </p>
+          <ul class="overview-list">
+            <li><b>60 张牌库</b> 每阵营独立配比，短板定向补牌</li>
+            <li><b>84 个兵种模板</b> 44 通用 + 40 阵营研发专属</li>
+            <li><b>30 张战术卡</b> 开局三选一，每局发动一次</li>
+            <li><b>30 张将领卡</b> 全局持续生效的阵营指挥官</li>
+            <li><b>16P 研发体系</b> 4P / 8P / 12P / 16P 四档王牌</li>
+            <li><b>14 场历史战役</b> 独立目标、预设战场与功勋</li>
+            <li><b>12 课实战教程</b> 从部署到海军与研发</li>
+            <li><b>43 枚勋章</b> 教程、战役主目标与额外功勋</li>
+          </ul>
+        </article>
+
+        <aside class="spec-panel" aria-label="游戏规格">
+          <div class="spec-head">TECHNICAL DOSSIER · 规格档案</div>
+          <div class="spec-row"><span>游戏类型</span><b>二战阵营卡牌策略</b></div>
+          <div class="spec-row"><span>运行平台</span><b>桌面浏览器（推荐 Chrome / Edge）</b></div>
+          <div class="spec-row"><span>技术栈</span><b>HTML + CSS + 原生 JavaScript</b></div>
+          <div class="spec-row"><span>外部依赖</span><b><em>零依赖 · 可离线</em></b></div>
+          <div class="spec-row"><span>对战模式</span><b>单人 vs AI · 新兵 / 老兵 / 精锐</b></div>
+          <div class="spec-row"><span>界面语言</span><b>简体中文 / 繁體中文</b></div>
+          <div class="spec-row"><span>窗口建议</span><b>≥ 1440 × 900</b></div>
+          <div class="spec-row"><span>启动方式</span><b>双击 index.html</b></div>
+          <div class="spec-row"><span>当前版本</span><b><em>正式版 1.5</em></b></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 十大阵营 ================= -->
+  <section class="section" id="factions">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Ten Factions · 1939—1945</div>
+          <h2 class="section-title">轴心与同盟 · <em>十种战争性格</em></h2>
+        </div>
+        <p class="section-desc">
+          每个阵营拥有独立牌库、专属兵种命名、阵营特性与 0F 初始步兵。
+          意大利、法国、罗马尼亚、芬兰还拥有盟友援助与【租借】机制。
+        </p>
+      </div>
+
+      <div class="bloc-head"><span class="flag">轴</span>AXIS · 轴心国</div>
+      <div class="faction-grid">
+        <article class="faction" style="--fc:#c9a05c">
+          <div class="faction-top">
+            <span class="faction-seal">DE</span>
+            <div class="faction-name"><b>黑鹰 · 德国</b><span>GERMANY</span></div>
+          </div>
+          <p class="faction-trait"><b>装甲协同</b>：装甲攻击时相邻有友方装甲则伤害 +1；轻型装甲费用 −1。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">掷弹兵 2/2 机动</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#7fae6c">
+          <div class="faction-top">
+            <span class="faction-seal">IT</span>
+            <div class="faction-name"><b>灰狼 · 意大利</b><span>ITALY</span></div>
+          </div>
+          <p class="faction-trait"><b>轻装山地</b>：轻型装甲攻击 +1 且费用 −1；侦察车攻击 +1；每回合额外 +1F。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵班 0/4 游击 突击</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#d97b7b">
+          <div class="faction-top">
+            <span class="faction-seal">JP</span>
+            <div class="faction-name"><b>樱花 · 日本</b><span>JAPAN</span></div>
+          </div>
+          <p class="faction-trait"><b>先手突袭</b>：步兵费用 −1（最低 0）；初始步兵拥有机动，部署当回合即可行动。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵小队 3/1 机动</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#b98a5e">
+          <div class="faction-top">
+            <span class="faction-seal">RO</span>
+            <div class="faction-name"><b>黑鹫 · 罗马尼亚</b><span>ROMANIA</span></div>
+          </div>
+          <p class="faction-trait"><b>步兵人海</b>：步兵费用 −1；每回合额外补充 2 张 0F 填线步兵。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵班 2/2</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#8fb7d6">
+          <div class="faction-top">
+            <span class="faction-seal">FI</span>
+            <div class="faction-name"><b>雪狐 · 芬兰</b><span>FINLAND</span></div>
+          </div>
+          <p class="faction-trait"><b>极寒猎手</b>：拥有【收缴】的单位攻击 +1；每回合额外 +1F。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">滑雪步兵 3/1 收缴</span></div>
+        </article>
+      </div>
+
+      <div class="bloc-head allies"><span class="flag">盟</span>ALLIES · 同盟国</div>
+      <div class="faction-grid">
+        <article class="faction" style="--fc:#d08a5a">
+          <div class="faction-top">
+            <span class="faction-seal">CN</span>
+            <div class="faction-name"><b>苍龙 · 中国</b><span>CHINA</span></div>
+          </div>
+          <p class="faction-trait"><b>游击战</b>：普通步兵获得游击；步兵费用 −1；对日本伤害 +1。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">游击步兵 2/1 游击</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#6fa8b8">
+          <div class="faction-top">
+            <span class="faction-seal">US</span>
+            <div class="faction-name"><b>白鹰 · 美国</b><span>UNITED STATES</span></div>
+          </div>
+          <p class="faction-trait"><b>工业实力</b>：每回合额外 +3F，用运营把均衡的陆海空转化为胜势。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵连 2/2</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#c45b5b">
+          <div class="faction-top">
+            <span class="faction-seal">SU</span>
+            <div class="faction-name"><b>棕熊 · 苏联</b><span>SOVIET UNION</span></div>
+          </div>
+          <p class="faction-trait"><b>钢铁洪流</b>：常规装甲防御 +1；重型装甲费用 −2；初始步兵拥有掩护。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵班 1/3 掩护</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#8a9fd0">
+          <div class="faction-top">
+            <span class="faction-seal">UK</span>
+            <div class="faction-name"><b>雄狮 · 英国</b><span>UNITED KINGDOM</span></div>
+          </div>
+          <p class="faction-trait"><b>皇家海空</b>：战斗机与截击机费用 −1；所有步兵防御 +1；每回合额外 +2F。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵班 1/3</span></div>
+        </article>
+
+        <article class="faction" style="--fc:#7fa8c9">
+          <div class="faction-top">
+            <span class="faction-seal">FR</span>
+            <div class="faction-name"><b>高卢 · 法国</b><span>FRANCE</span></div>
+          </div>
+          <p class="faction-trait"><b>马奇诺体系</b>：步兵费用 −1；重型装甲费用 −2；初始步兵拥有掩护。</p>
+          <div class="faction-foot"><span>0F 初始步兵</span><span class="rifle">步兵班 1/3 掩护</span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 战线机制 ================= -->
+  <section class="section" id="battlefield">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Battle Framework · 战斗框架</div>
+          <h2 class="section-title">六列战线 · <em>没有斜线的战场</em></h2>
+        </div>
+        <p class="section-desc">
+          单位沿同列推进，严格相邻攻击。前线、预备线、总部线与海军线层层咬合，
+          越线打击、突入限制与整线陷阱共同构成战场的空间规则。
+        </p>
+      </div>
+
+      <div class="battle-layout">
+        <div class="board" aria-label="六列战线结构图">
+          <div class="board-label"><span>THE FRONT · 六列战线</span><b>SCALE 1:1939</b></div>
+
+          <div class="board-side enemy">
+            <div class="side-stamp">敌 ENEMY</div>
+            <div class="side-lines">
+              <div class="line-row">
+                <div class="line-name">海军线</div>
+                <div class="line-cells">
+                  <span class="cell navy"></span><span class="cell navy"></span><span class="cell navy"></span>
+                  <span class="cell navy"></span><span class="cell navy"></span><span class="cell navy"></span>
+                </div>
+              </div>
+              <div class="line-row">
+                <div class="line-name">总部线</div>
+                <div class="line-cells">
+                  <span class="cell"></span><span class="cell"></span><span class="cell hq"></span>
+                  <span class="cell"></span><span class="cell"></span><span class="cell"></span>
+                </div>
+              </div>
+              <div class="line-row">
+                <div class="line-name">预备线</div>
+                <div class="line-cells">
+                  <span class="cell enemy-fill"></span><span class="cell"></span><span class="cell enemy-fill"></span>
+                  <span class="cell"></span><span class="cell"></span><span class="cell enemy-fill"></span>
+                </div>
+              </div>
+              <div class="line-row">
+                <div class="line-name">前线</div>
+                <div class="line-cells">
+                  <span class="cell"></span><span class="cell enemy-fill"></span><span class="cell"></span>
+                  <span class="cell enemy-fill"></span><span class="cell"></span><span class="cell"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="board-mid">中央线 · CENTER LINE</div>
+
+          <div class="board-side">
+            <div class="side-stamp">我 ALLY</div>
+            <div class="side-lines">
+              <div class="line-row">
+                <div class="line-name">我方前线</div>
+                <div class="line-cells">
+                  <span class="cell fill"></span><span class="cell"></span><span class="cell fill"></span>
+                  <span class="cell"></span><span class="cell fill"></span><span class="cell"></span>
+                </div>
+              </div>
+              <div class="line-row">
+                <div class="line-name">预备线</div>
+                <div class="line-cells">
+                  <span class="cell"></span><span class="cell fill"></span><span class="cell"></span>
+                  <span class="cell fill"></span><span class="cell"></span><span class="cell fill"></span>
+                </div>
+              </div>
+              <div class="line-row">
+                <div class="line-name">总部线</div>
+                <div class="line-cells">
+                  <span class="cell"></span><span class="cell"></span><span class="cell hq"></span>
+                  <span class="cell"></span><span class="cell"></span><span class="cell"></span>
+                </div>
+              </div>
+              <div class="line-row">
+                <div class="line-name">海军线</div>
+                <div class="line-cells">
+                  <span class="cell navy"></span><span class="cell navy"></span><span class="cell navy"></span>
+                  <span class="cell navy"></span><span class="cell navy"></span><span class="cell navy"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="board-legend">
+            <span><i style="background:rgba(207,165,86,.65)"></i>总部 / 中央格</span>
+            <span><i style="background:rgba(111,208,138,.5)"></i>我方单位</span>
+            <span><i style="background:rgba(232,93,84,.5)"></i>敌方单位</span>
+            <span><i style="background:rgba(79,163,161,.55)"></i>海军线</span>
+            <span>六列 · 无斜线攻击</span>
+          </div>
+        </div>
+
+        <div class="mechanics">
+          <article class="mech">
+            <span class="mech-ico">列</span>
+            <div>
+              <h4>同列推进 · <span>越线打击</span></h4>
+              <p>预备线 → 前线 → 敌方前线 → 敌方预备线。只能攻击同排左右一格或同列正对面；敌方前线同列为空时，<b>装甲与炮兵</b>可越线打击其预备线。</p>
+            </div>
+          </article>
+          <article class="mech">
+            <span class="mech-ico">装</span>
+            <div>
+              <h4>装弹 · <span>奋战</span></h4>
+              <p>装甲、炮兵与所有空军行动后进入【装弹】，下个己方回合无法攻击。<b>轻型与中型坦克</b>拥有【奋战】：击杀后可再次移动并攻击。</p>
+            </div>
+          </article>
+          <article class="mech">
+            <span class="mech-ico">反</span>
+            <div>
+              <h4>反坦 · <span>防空</span></h4>
+              <p>陆军【反坦】【防空】拥有总部线被动拦截；空军【空军反坦】【空军防空】只能主动攻击。重甲减免对应伤害，0 伤时触发【迟滞】。</p>
+            </div>
+          </article>
+          <article class="mech">
+            <span class="mech-ico">伏</span>
+            <div>
+              <h4>伏击 · <span>掩护 · 烟幕</span></h4>
+              <p>【伏击】每名单位首次被攻击时先手反击；【掩护】保护左右相邻友军；【烟幕】单位防御低于一半时无法被陆军攻击，也无法移动。</p>
+            </div>
+          </article>
+          <article class="mech">
+            <span class="mech-ico">工</span>
+            <div>
+              <h4>工程 · <span>陷阱</span></h4>
+              <p>五种陷阱覆盖整条战线，任意一格触发后其余失效。工程兵可布置陷阱、维修装甲、赋予反坦 / 机动 / 防空，或使用 <b>1.5 新增的增固单位</b>。</p>
+            </div>
+          </article>
+          <article class="mech">
+            <span class="mech-ico">海</span>
+            <div>
+              <h4>海军 · <span>研发</span></h4>
+              <p>海军支援与歼灭指令发动后<b>不结束回合</b>；歼灭指令每 4 个己方回合配发 1 张。战斗中用研发点解锁 4P / 8P / 12P / 16P 阵营王牌。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 词条体系 ================= -->
+  <section class="section" id="keywords">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Keyword System · 33 Entries</div>
+          <h2 class="section-title">三十三条词条 · <em>一套战场语法</em></h2>
+        </div>
+        <p class="section-desc">
+          单位词条、状态词条与技能词条分栏管理。牌桌上单位不显示词条，
+          悬停或点击即可在右侧战术档案中查看完整说明。
+        </p>
+      </div>
+
+      <div class="keyword-layout">
+        <aside class="keyword-aside">
+          <div class="big">33</div>
+          <div>
+            <h3>词条总数</h3>
+            <p>23 条单位词条、3 条状态词条、7 条技能词条。全部以【词条】白色高亮显示。</p>
+            <span class="tag">1.5 新增：伪装迷彩</span>
+          </div>
+        </aside>
+
+        <div class="keyword-groups">
+          <div class="kw-group">
+            <div class="kw-head">单位词条 · UNIT <span>23 条</span></div>
+            <div class="kw-list">
+              <span class="kw">机动</span><span class="kw">掩护</span><span class="kw">烟幕</span>
+              <span class="kw">协同</span><span class="kw">反坦</span><span class="kw">防空</span>
+              <span class="kw">空军反坦</span><span class="kw">空军防空</span><span class="kw">游击</span>
+              <span class="kw">制空</span><span class="kw">炮击</span><span class="kw">固定</span>
+              <span class="kw">隐蔽</span><span class="kw new">伪装迷彩</span><span class="kw">反人员</span>
+              <span class="kw">伏击</span><span class="kw">重甲</span><span class="kw">奋战</span>
+              <span class="kw">突击</span><span class="kw">护航</span><span class="kw">自卫</span>
+              <span class="kw">收缴</span><span class="kw">租借</span>
+            </div>
+          </div>
+
+          <div class="kw-group">
+            <div class="kw-head">状态词条 · STATUS <span>3 条</span></div>
+            <div class="kw-list">
+              <span class="kw status">压制</span>
+              <span class="kw status">迟滞</span>
+              <span class="kw status">装弹</span>
+            </div>
+          </div>
+
+          <div class="kw-group">
+            <div class="kw-head">技能词条 · SKILL <span>7 条</span></div>
+            <div class="kw-list">
+              <span class="kw skill">群伤</span><span class="kw skill">扫射</span>
+              <span class="kw skill">空优</span><span class="kw skill">坦猎</span>
+              <span class="kw skill">补给</span><span class="kw skill">维修</span>
+              <span class="kw skill">工程</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 特色系统 ================= -->
+  <section class="section" id="systems">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Systems · 作战系统</div>
+          <h2 class="section-title">从开局三选一 · <em>到牌局研发</em></h2>
+        </div>
+        <p class="section-desc">
+          战术卡决定这一回合的节奏，将领卡塑造整局风格，研发点则把战场击杀转化为
+          越来越重的钢铁优势。
+        </p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card">
+          <div class="feature-top"><span class="feature-ico">战</span><span class="feature-no">TACTIC · 01</span></div>
+          <h3>30 张战术卡 · <span>开局三选一</span></h3>
+          <p>每个阵营 3 张，不进入手牌、不消耗 F，每局发动 <b>1 次</b>。闪电战、皇家空袭、武士道突击、工业动员——用一张卡改写整回合的费用与攻击节奏。</p>
+          <div class="mini-tags"><span class="tag">费用归零</span><span class="tag">全军加成</span><span class="tag">持续当前回合</span></div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-top"><span class="feature-ico">将</span><span class="feature-no">GENERAL · 02</span></div>
+          <h3>30 张将领卡 · <span>全局生效</span></h3>
+          <p>隆美尔、古德里安、朱可夫、山本五十六、蒙哥马利、巴顿……每阵营 3 张，开局选定后 <b>整局持续生效</b>，加成同步写入现有手牌、牌库与场上单位。</p>
+          <div class="mini-tags"><span class="tag">不占手牌</span><span class="tag">无需费用</span><span class="tag">信息对等</span></div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-top"><span class="feature-ico">研</span><span class="feature-no">RESEARCH · 03</span></div>
+          <h3>16P 研发体系 · <span>四档王牌</span></h3>
+          <p>主动攻击、使用技能或反击消灭敌军可获得 1P。消耗 <b>4P / 8P / 12P / 16P</b> 研发本国专属单位，从豹式 G 型、虎王到 IS-3，逐步把科技树压上牌桌。</p>
+          <div class="mini-tags"><span class="tag">4P</span><span class="tag">8P</span><span class="tag">12P</span><span class="tag">16P</span></div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-top"><span class="feature-ico">海</span><span class="feature-no">NAVY · 04</span></div>
+          <h3>海军支援 · <span>不结束回合</span></h3>
+          <p>支援型一次性发动后弃置，防空型封锁敌方空军，炮击型每敌方回合开始全体 1 伤。<b>歼灭指令每 4 个己方回合</b>配发 1 张，专门清除突入预备线的敌军。</p>
+          <div class="mini-tags"><span class="tag">支援</span><span class="tag">防空</span><span class="tag">炮击</span><span class="tag">歼灭</span></div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-top"><span class="feature-ico">役</span><span class="feature-no">CAMPAIGN · 05</span></div>
+          <h3>14 场历史战役 · <span>独立档案</span></h3>
+          <p>从法兰西战役、不列颠空战到斯大林格勒、诺曼底与柏林。每场拥有<b>独立初始手牌、预设战场、主目标、额外功勋与作战时限</b>，并配独立作战档案页面。</p>
+          <div class="mini-tags"><span class="tag">主目标</span><span class="tag">额外功勋</span><span class="tag">作战时限</span></div>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-top"><span class="feature-ico">章</span><span class="feature-no">TRAINING · 06</span></div>
+          <h3>12 课教程 · <span>43 枚勋章</span></h3>
+          <p>教程覆盖将领卡、装弹、护航、反坦克炮、海军、研发与综合演练。战绩窗口内置<b>勋章墙</b>：教程 1 枚、14 场战役主目标 14 枚、额外功勋 28 枚。</p>
+          <div class="mini-tags"><span class="tag">实战教学</span><span class="tag">勋章墙</span><span class="tag">本地战绩</span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 历史战役 ================= -->
+  <section class="section" id="campaigns">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Historical Operations · 14 Scenarios</div>
+          <h2 class="section-title">十四场战役 · <em>重走 1939—1945</em></h2>
+        </div>
+        <p class="section-desc">
+          进入独立作战档案页面选择战役。页面背景会随扮演阵营切换，
+          每个剧本拥有独立初始手牌、预设战场、标记目标与作战时限。
+        </p>
+      </div>
+
+      <div class="campaign-grid">
+        <article class="campaign">
+          <b>法兰西战役</b><span>德国 vs 英国</span>
+          <p>消灭 4 个盟军防线守备单位，坚守 6 回合，总部耐久 ≥ 20。</p>
+        </article>
+        <article class="campaign">
+          <b>不列颠空战</b><span>英国 vs 德国</span>
+          <p>击落 3 个空袭编队，保护雷达站，坚守 6 回合。</p>
+        </article>
+        <article class="campaign">
+          <b>巴巴罗萨行动</b><span>德国 vs 苏联</span>
+          <p>突入敌方预备线，消灭 3 个阻击阵地，第 7 回合前完成。</p>
+        </article>
+        <article class="campaign">
+          <b>中途岛海战</b><span>美国 vs 日本</span>
+          <p>击沉 3 艘航母，保护企业号，坚守 5 回合。</p>
+        </article>
+        <article class="campaign">
+          <b>斯大林格勒保卫战</b><span>苏联 vs 德国</span>
+          <p>坚守 8 回合，总部耐久 ≥ 18，消灭 6 个德军单位。</p>
+        </article>
+        <article class="campaign">
+          <b>库尔斯克会战</b><span>苏联 vs 德国</span>
+          <p>消灭 4 个德军装甲突击群，坚守 6 回合。</p>
+        </article>
+        <article class="campaign">
+          <b>诺曼底登陆</b><span>美国 vs 德国</span>
+          <p>占领敌方前线 3 列，坚守 6 回合。</p>
+        </article>
+        <article class="campaign">
+          <b>百团大战</b><span>中国 vs 日本</span>
+          <p>消灭 5 个日军据点，坚守 6 回合。</p>
+        </article>
+        <article class="campaign">
+          <b>柏林战役</b><span>苏联 vs 德国</span>
+          <p>消灭 2 个外围防线核心，对敌方总部造成 12 点伤害。</p>
+        </article>
+        <article class="campaign">
+          <b>北非战役</b><span>意大利 vs 英国</span>
+          <p>消灭 4 个英军沙漠据点，坚守 6 回合，总部耐久 ≥ 18。</p>
+        </article>
+        <article class="campaign">
+          <b>马来亚战役</b><span>日本 vs 英国</span>
+          <p>占领敌方前线 3 列，消灭 3 个英联邦据点。</p>
+        </article>
+        <article class="campaign">
+          <b>敖德萨战役</b><span>罗马尼亚 vs 苏联</span>
+          <p>消灭 4 个苏军外围阵地，坚守 6 回合，总部耐久 ≥ 18。</p>
+        </article>
+        <article class="campaign">
+          <b>冬季战争</b><span>芬兰 vs 苏联</span>
+          <p>消灭 4 个苏军纵队先头部队，坚守 7 回合，总部耐久 ≥ 20。</p>
+        </article>
+        <article class="campaign">
+          <b>敦刻尔克撤退</b><span>法国 vs 德国</span>
+          <p>保护滩头阵地与港口指挥部，坚守 6 回合，总部耐久 ≥ 18。</p>
+        </article>
+      </div>
+
+      <div class="campaign-note">
+        <b>目标机制：</b>任一主目标失败即无法达成战役胜利，但仍可通过摧毁敌方总部获胜；
+        所有目标达成或敌方总部被摧毁即获胜，超过作战时限则失败。拥有盟友援助的阵营
+        （意大利 / 法国 / 罗马尼亚 / 芬兰）在战役开战前仍会进入援助国选择。
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 影像档案 ================= -->
+  <section class="section" id="gallery">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Visual Archive · 实机影像</div>
+          <h2 class="section-title">战区档案 · <em>实机画面</em></h2>
+        </div>
+        <p class="section-desc">
+          开场十阵营轮播、作战简报主菜单、六列战场、历史战役档案与勋章墙。
+          全界面统一使用民国报纸字体与军工橄榄 / 拉丝黄铜仪表。
+        </p>
+      </div>
+
+      <div class="gallery">
+        <figure class="shot wide">
+          <img src="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/splash.png" alt="开始界面：十阵营背景轮播、可选阵营军乐与版本号" loading="lazy">
+          <figcaption><b>开始界面 · 十阵营轮播</b>每 5 秒淡入切换背景，左下可选十国军乐</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/menu.png" alt="主菜单：阵营选择、难度、敌方阵营与语言切换" loading="lazy">
+          <figcaption><b>主菜单 · 作战简报</b>十阵营档案、难度与语言设置</figcaption>
+        </figure>
+        <figure class="shot wide">
+          <img src="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/game.png" alt="对局画面：六列战线、手牌与右侧战术档案" loading="lazy">
+          <figcaption><b>对局 · 六列战线</b>左侧战术 / 将领卡公开，右侧战术档案与战地电报</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/features.png" alt="特性截图：整线陷阱、装弹标记与状态徽章" loading="lazy">
+          <figcaption><b>战场特性</b>整线陷阱、装弹标记与状态徽章</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/campaign-page.png" alt="历史战役独立作战档案页面" loading="lazy">
+          <figcaption><b>历史战役 · 作战档案</b>独立页面与随阵营切换的背景</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/screenshots/medals.png" alt="勋章墙：教程、战役主目标与额外功勋" loading="lazy">
+          <figcaption><b>勋章墙</b>教程 + 战役主目标 + 额外功勋</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 快速上手 ================= -->
+  <section class="section" id="start">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Quick Start · 快速上手</div>
+          <h2 class="section-title">五分钟 · <em>走上战线</em></h2>
+        </div>
+        <p class="section-desc">
+          无需服务器与安装依赖，点击游戏入口即可在线开始。
+          建议先完成新手教程，再挑战历史战役与「精锐」AI。
+        </p>
+      </div>
+
+      <div class="start-layout">
+        <div class="steps">
+          <div class="step">
+            <span class="step-no">1</span>
+            <div>
+              <h4>选择阵营 · 配置对手</h4>
+              <p>主菜单从 <b>10 个阵营</b>中选择，设定 AI 难度（新兵 / 老兵 / 精锐）与敌方阵营，也可选择随机对手。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">2</span>
+            <div>
+              <h4>将领卡 · 战术卡 各三选一</h4>
+              <p>随机先后手后，先选 <b>1 张将领卡</b>，再选 <b>1 张战术卡</b>。后手方首回合 +2F 并额外抽 1 张特色牌。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">3</span>
+            <div>
+              <h4>部署与推进</h4>
+              <p>点击手牌，再点击发绿光的格子部署。点击自己的单位，绿色格可移动、红色描边可攻击；悬停目标查看战前预判。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">4</span>
+            <div>
+              <h4>善用撤销与弃牌</h4>
+              <p>左侧「战斗操作」框可撤销最近一次行动；特色 + 研发手牌达到 <b>12 张</b>时，可弃 1 张换 <b>2F</b>。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">5</span>
+            <div>
+              <h4>研发 · 海军 · 工程兵</h4>
+              <p>击杀积累研发点，按 <b>R</b> 打开科技研发；海军支援不结束回合；工程兵可布陷阱、维修、赋予词条或增固单位。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">6</span>
+            <div>
+              <h4>摧毁敌方总部</h4>
+              <p>将单位推进至敌方预备线，击穿 <b>35 点耐久</b> 的总部即可获胜。40 个己方回合后按剩余耐久判定胜负。</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="start-panel">
+          <h3>操作与快捷键</h3>
+          <p>所有操作均可鼠标完成；以下快捷键可显著加快节奏。</p>
+          <div class="keys">
+            <div class="key-row"><span class="kbd">空格</span>结束回合</div>
+            <div class="key-row"><span class="kbd">R</span>科技研发</div>
+            <div class="key-row"><span class="kbd">Esc</span>取消选择</div>
+            <div class="key-row"><span class="kbd">Ctrl+Z</span>撤销行动</div>
+            <div class="key-row"><span class="kbd">右键</span>取消选择</div>
+            <div class="key-row"><span class="kbd">悬停</span>战前预判</div>
+          </div>
+          <div class="require">
+            <b>运行要求：</b>正式版 1.5 仅支持桌面端，建议窗口 ≥ 1440×900。
+            推荐 Chrome / Edge；进入牌局时会自动请求浏览器全屏，若被策略拒绝则静默回退为普通窗口。
+            字体优先使用本机「民国报纸字体」，并附带项目内 TTF 供 http 部署时加载。
+          </div>
+          <div class="download-box">
+            <div class="txt">
+              <b>战斗序列：战线 · 正式版 1.5</b>
+              <span>GitHub Pages 在线开战 · 无需安装</span>
+            </div>
+            <a class="btn primary" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">在线开战 ↗</a>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 版本沿革 ================= -->
+  <section class="section" id="versions">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">Version History · 版本沿革</div>
+          <h2 class="section-title">从 1.0 到 1.5 · <em>持续打磨的战线</em></h2>
+        </div>
+        <p class="section-desc">
+          每一次版本更新都同步规则手册、牌库阅览、新手教程、回合战报与自动化断言，
+          让规则文本和实际引擎保持一致。
+        </p>
+      </div>
+
+      <div class="timeline">
+        <div class="tl-item">
+          <b>1.0</b><span>正式版</span>
+          <p>十阵营轮播开场、勋章墙、1080p 战场格位；牌桌单位隐藏词条，统一在战术档案查看。</p>
+        </div>
+        <div class="tl-item">
+          <b>1.1</b><span>正式版</span>
+          <p>新增预备线突入限制：敌军突入预备线后，前线与总部线单位无法攻击它，预备线同行单位可正常攻击。</p>
+        </div>
+        <div class="tl-item">
+          <b>1.2</b><span>正式版</span>
+          <p>开场军乐无缝延续至主菜单；【伏击】改为每名单位首次被攻击时触发一次，并调整多类兵种模板。</p>
+        </div>
+        <div class="tl-item">
+          <b>1.3</b><span>正式版</span>
+          <p>每个己方回合的特色牌抽取由 2 张调整为 1 张，压缩手牌增速与滚雪球效应。</p>
+        </div>
+        <div class="tl-item">
+          <b>1.4</b><span>正式版</span>
+          <p>海军歼灭指令调整为每 4 个己方回合配发 1 张，更及时地应对突入预备线的敌军。</p>
+        </div>
+        <div class="tl-item current">
+          <b>1.5</b><span>当前版本</span>
+          <p>工程兵赋予效果扩展、增固单位、新词条【伪装迷彩】、每 3 回合工程兵补给与 AI 工程态势决策。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 游戏入口 ================= -->
+  <section class="section deploy-section" id="play">
+    <div class="wrap">
+      <div class="deploy">
+        <div class="deploy-bg" aria-hidden="true"></div>
+        <div class="deploy-content">
+          <div class="eyebrow">Deployment Order · 游戏入口</div>
+          <h2>下一步 · <em>把命令下达给战线</em></h2>
+          <p>
+            游戏已部署至 <b>GitHub Pages</b>。无需下载安装，点击入口即可在浏览器中开始对局；
+            本页背景图、实机截图与字体等资源，同样由
+            <b>ORDER OF BATTLE FRONTLINES</b> 仓库提供。
+          </p>
+          <div class="deploy-actions">
+            <a class="btn primary" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">
+              进入游戏 <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a class="btn ghost" href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES" target="_blank" rel="noopener">
+              查看 GitHub 仓库
+            </a>
+          </div>
+          <div class="deploy-meta">
+            <span>GitHub Pages 在线运行</span>
+            <span>无需安装 · 零依赖</span>
+            <span>推荐 Chrome / Edge</span>
+            <span>建议 1440 × 900 以上</span>
+          </div>
+        </div>
+        <div class="deploy-stamp" aria-hidden="true">
+          <b>PLAY NOW</b>
+          <span>立即部署</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ================= 页脚 ================= -->
+<footer class="footer">
+  <div class="footer-inner">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <h3>战斗序列：<span>战线</span></h3>
+        <p>ORDER OF BATTLE: FRONTLINES · 1939—1945</p>
+      </div>
+      <nav class="footer-links" aria-label="页脚导航">
+        <a href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">在线游戏 ↗</a>
+        <a href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
+        <a href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES/blob/main/README.md" target="_blank" rel="noopener">规则与文档</a>
+        <a href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/promo/%E6%88%98%E6%96%97%E5%BA%8F%E5%88%97-%E6%88%98%E7%BA%BF-%E5%AE%A3%E4%BC%A0%E7%89%871.0.mp4" target="_blank" rel="noopener">宣传片</a>
+        <a href="#update">1.5 更新</a>
+        <a href="#top">返回顶部</a>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <div>
+        独立设计者 <b>Viscount</b> · 纯前端零依赖卡牌策略游戏 · 资源托管于 <b>GitHub Pages</b>
+      </div>
+      <div>
+        <span class="footer-ver">正式版 1.5</span>
+        &nbsp; 战斗序列：战线 · 单页介绍
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
