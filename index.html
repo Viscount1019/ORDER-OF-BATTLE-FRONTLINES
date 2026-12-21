@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0c100e">
 <title>战斗序列：战线 · ORDER OF BATTLE: FRONTLINES</title>
 <link rel="stylesheet" href="css/style.css">
@@ -50,7 +50,7 @@
         <input id="splashMusicVol" type="range" min="0" max="100" value="50" title="开场音乐音量">
       </div>
     </div>
-    <div class="splash-sign">独立设计者 Viscount<span>正式版 1.7</span></div>
+    <div class="splash-sign">独立设计者 Viscount<span>正式版 1.8</span></div>
   </section>
 
   <!-- ================= 主菜单 · 战区作战简报 ================= -->
@@ -61,7 +61,7 @@
         <div class="brand">
           <span class="brand-tag">ORDER OF BATTLE: FRONTLINES · 1939—1945</span>
           <h1 class="brand-title">战斗序列：战线</h1>
-          <div class="brand-author">独立设计者 Viscount<span class="brand-version" title="当前游戏版本">正式版 1.7</span></div>
+          <div class="brand-author">独立设计者 Viscount<span class="brand-version" title="当前游戏版本">正式版 1.8</span></div>
         </div>
         <div class="menu-head-right">
           <div class="meta-pill">60张特色牌库 · 战术/将领双三选一 · 六列战线 · 牌局科技研发</div>
@@ -76,7 +76,21 @@
 
       <div class="menu-body">
         <div class="menu-left">
-          <div class="sec-label">选择指挥阵营 · SELECT FACTION
+          <!-- 移动端：下拉选择阵营 + 功能按钮组（桌面端隐藏） -->
+          <select id="mobileFactionSelect" class="mobile-faction-select" aria-label="选择指挥阵营">
+            <option value="">选择阵营 · FACTION</option>
+          </select>
+          <div class="mobile-menu-actions" aria-label="主菜单功能">
+            <button class="btn primary" data-mobile-action="tutorial">新手教程</button>
+            <button class="btn ghost" data-mobile-action="campaigns">历史战役</button>
+            <button class="btn ghost" data-mobile-action="stats">战绩</button>
+            <button class="btn ghost" data-mobile-action="rules">规则手册</button>
+            <button class="btn ghost" data-mobile-action="music">阵营音乐介绍</button>
+            <button class="btn ghost" data-mobile-action="title">返回游戏标题</button>
+            <button class="btn ghost" data-mobile-action="deck">牌库阅览</button>
+          </div>
+
+          <div class="sec-label desktop-menu-label">选择指挥阵营 · SELECT FACTION
             <button id="btnDeckView" class="btn tiny ghost deck-open-btn" title="查阅各阵营全部卡牌">牌库阅览</button>
           </div>
           <div id="factionGrid" class="faction-grid"></div>
@@ -85,7 +99,7 @@
         <aside class="menu-dossier" id="factionPreview">
           <div class="dossier-empty">
             <div class="dossier-seal">★</div>
-            <div>点击左侧任意阵营<br>查看总部架构、步兵配置与科技研发树</div>
+            <div>选择任意阵营<br>查看总部架构、步兵配置与科技研发树</div>
           </div>
         </aside>
       </div>
@@ -154,7 +168,7 @@
         <div class="brand">
           <span class="brand-tag">HISTORICAL OPERATIONS · 1939—1945</span>
           <h1 class="brand-title">历史战役</h1>
-          <div class="brand-author">独立设计者 Viscount<span class="brand-version">正式版 1.7</span></div>
+          <div class="brand-author">独立设计者 Viscount<span class="brand-version">正式版 1.8</span></div>
         </div>
         <div class="menu-head-right campaign-head-right">
           <div class="meta-pill">十四场经典战役 · 十大阵营 · 独立目标与预设战场</div>
@@ -268,6 +282,7 @@
         <div class="ba-kicker">战斗操作</div>
         <button id="btnUndo" class="btn tiny ba-btn" title="撤销最近一次玩家行动（Ctrl+Z）" disabled>撤销</button>
         <button id="btnDiscard" class="btn tiny ba-btn" title="仅在特色手牌已满时可弃置 1 张，获得 2F" disabled>弃牌 +2F</button>
+        <button id="btnMobileInspect" class="btn tiny ba-btn mobile-only" title="查看当前选中单位 / 手牌的完整属性与词条" disabled>查看详情</button>
       </aside>
       <aside class="skill-actions hidden" id="skillActions" aria-label="技能操作">
         <div class="ba-kicker">技能操作</div>
@@ -358,6 +373,7 @@
       </div>
 
       <div class="dock-end">
+        <button id="btnSortHand" class="btn tiny ghost mobile-only" title="按填线步兵 / 特色陆军 / 特色空军 / 特色海军 / 研发单位顺序整理手牌">整理手牌</button>
         <button id="btnEndTurn" class="btn endturn-lever">
           <strong>结束回合</strong>
           <span>END TURN · SPACE</span>
@@ -365,6 +381,29 @@
       </div>
     </footer>
   </section>
+
+  <!-- ================= 移动端规则手册 · 独立整屏页面 ================= -->
+  <section id="rulesPage" class="rules-page hidden" aria-label="规则手册">
+    <div class="rules-page-shell">
+      <header class="rules-page-head">
+        <b>规 则 手 册 · RULEBOOK</b>
+        <button id="btnRulesClose" class="btn tiny ghost">返回</button>
+      </header>
+      <div class="rules-tabs rules-page-tabs" id="rulesPageTabs"></div>
+      <div class="rules-page-body" id="rulesPageBody"></div>
+      <footer class="rules-page-foot">
+        <span>可左右滑动标签栏切换栏目</span>
+        <button class="btn tiny primary" id="btnRulesCloseFoot">返回</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= 移动端横屏提示 ================= -->
+  <div id="rotateHint" class="rotate-hint" role="alert">
+    <div class="rotate-icon">▭</div>
+    <b>请横屏游玩</b>
+    <span>本作移动端仅支持横屏模式<br>请旋转设备后继续</span>
+  </div>
 
   <!-- ================= 弹窗 ================= -->
   <div class="modal-root hidden" id="modalRoot">

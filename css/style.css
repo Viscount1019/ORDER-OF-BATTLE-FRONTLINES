@@ -235,6 +235,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: none; ba
 .brand-tag { display: block; font: 700 10px/1 var(--mono); letter-spacing: .38em; color: var(--brass); }
 .brand-title {
   font-size: clamp(26px, 3.6vw, 40px); letter-spacing: .18em; font-weight: 900; margin-top: 4px;
+  white-space: nowrap;
   background: linear-gradient(180deg, #faf1db 0%, #d4ab5c 62%, #8e6c2b 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -2730,5 +2731,526 @@ body { font-size: 15px; }
     rgba(8, 12, 10, .22) !important;
   background-size: auto !important;
   background-position: initial !important;
+}
+
+
+/* =============================================================
+ *  正式版 1.8 · 移动端适配（横屏专属）
+ *  桌面端与移动端为两套 UI：以下规则全部挂在 body.mobile-ui 下，
+ *  不会影响桌面端布局。
+ * ============================================================= */
+
+/* 桌面端隐藏移动端专属控件 */
+.mobile-only { display: none !important; }
+.mobile-faction-select, .mobile-menu-actions { display: none; }
+
+/* 移动端基础触控体验：禁用点击高亮、双击缩放与下拉回弹 */
+body.mobile-ui {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+}
+body.mobile-ui #app { height: 100dvh; width: 100vw; }
+body.mobile-ui button, body.mobile-ui select { touch-action: manipulation; }
+body.mobile-ui button:active:not(:disabled) { filter: brightness(1.16); }
+
+/* ---------------------- 移动端横屏提示 ---------------------- */
+.rotate-hint {
+  display: none; position: fixed; inset: 0; z-index: 900;
+  flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(207,165,86,.12), transparent 70%),
+    #080b09;
+  color: var(--ink);
+}
+.rotate-hint .rotate-icon {
+  width: 74px; height: 44px; border: 2px solid var(--brass2); border-radius: 7px;
+  display: grid; place-items: center; font-size: 24px; color: var(--brass2);
+  animation: rotatePhone 2.4s ease-in-out infinite;
+}
+.rotate-hint b { font-size: 22px; letter-spacing: .22em; color: var(--brass2); }
+.rotate-hint span { font-size: 13px; line-height: 1.75; color: var(--dim); }
+@keyframes rotatePhone {
+  0%, 32% { transform: rotate(0deg); }
+  55%, 100% { transform: rotate(90deg); }
+}
+@media (orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 760px) {
+  .rotate-hint { display: flex; }
+}
+
+/* ---------------------- 移动端规则书 · 整屏页面 ---------------------- */
+.rules-page {
+  position: fixed; inset: 0; z-index: 430;
+  display: flex; background: #0a0e0c;
+}
+.rules-page.hidden { display: none !important; }
+.rules-page-shell {
+  flex: 1; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(207,165,86,.08), transparent 62%),
+    linear-gradient(180deg, #141c18, #0b100e);
+}
+.rules-page-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 14px; border-bottom: 1px solid var(--line2);
+  background: linear-gradient(180deg, rgba(207,165,86,.1), transparent);
+}
+.rules-page-head b { font-size: 14px; letter-spacing: .18em; color: var(--brass2); }
+.rules-page-tabs {
+  flex: none; margin: 0; padding: 8px 12px;
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+  border-bottom: 1px solid var(--line); scrollbar-width: thin;
+}
+.rules-page-tabs button { flex: none; white-space: nowrap; }
+.rules-page-body {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding: 14px 18px 24px; -webkit-overflow-scrolling: touch;
+}
+.rules-page-foot {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 14px; border-top: 1px solid var(--line);
+  font-size: 10px; color: var(--dim2);
+  background: rgba(10,14,12,.82);
+}
+
+/* ---------------------- 移动端开始界面 ---------------------- */
+body.mobile-ui .splash-info {
+  left: max(8px, env(safe-area-inset-left)); top: 8px;
+  width: auto; max-width: 46vw; padding: 6px 8px; gap: 2px;
+  border-left-width: 2px; border-radius: 5px;
+}
+body.mobile-ui .splash-info b { font-size: 8.5px; }
+body.mobile-ui .splash-info span { font-size: 8.5px; line-height: 1.35; }
+body.mobile-ui .splash-info span:last-child { font-size: 8px; }
+body.mobile-ui .splash-center { padding: 6px; }
+body.mobile-ui .splash-tag {
+  margin-bottom: 5px; padding: 2px 7px; font-size: 7.5px; letter-spacing: .12em;
+}
+body.mobile-ui .splash-title { font-size: clamp(22px, 6.4vw, 34px); letter-spacing: .08em; }
+body.mobile-ui .splash-sub { margin-top: 4px; font-size: clamp(7px, 1.7vw, 10px); letter-spacing: .2em; }
+body.mobile-ui .splash-press { margin-top: 12px; font-size: clamp(12px, 3.4vw, 18px); letter-spacing: .1em; }
+body.mobile-ui .splash-hint { margin-top: 4px; font-size: 7px; letter-spacing: .1em; }
+body.mobile-ui .splash-sign {
+  right: max(8px, env(safe-area-inset-right)); bottom: 8px;
+  font-size: 8px;
+}
+body.mobile-ui .splash-sign span { font-size: 7px; padding: 1px 4px; margin-left: 4px; }
+body.mobile-ui .splash-music {
+  left: max(8px, env(safe-area-inset-left)); bottom: 8px;
+  width: min(210px, 52vw); padding: 5px 6px; gap: 3px;
+  border-left-width: 2px; border-radius: 5px;
+}
+body.mobile-ui .sm-head span { font-size: 7px; }
+body.mobile-ui .sm-head b { font-size: 7.5px; }
+body.mobile-ui .sm-row { gap: 4px; }
+body.mobile-ui .sm-select { height: 20px; font-size: 7.5px; }
+body.mobile-ui .sm-toggle { width: 22px; height: 20px; font-size: 9px; }
+body.mobile-ui .sm-row input[type="range"] { display: none; }
+
+
+/* ---------------------- 移动端主菜单（全屏） ---------------------- */
+body.mobile-ui #menu {
+  position: fixed; inset: 0; overflow: hidden;
+  background: #0d120f;
+}
+body.mobile-ui .warroom-bg { display: none !important; }
+body.mobile-ui .menu-shell {
+  position: relative; width: 100vw; height: 100vh; height: 100dvh;
+  max-height: none; border: none; border-radius: 0; box-shadow: none;
+  padding: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+  gap: 4px; background: #101613;
+  backdrop-filter: none;
+}
+body.mobile-ui .menu-head {
+  flex: 0 0 auto; padding-bottom: 3px; border-bottom: 1px solid var(--line);
+}
+body.mobile-ui .brand-tag { font-size: 6.5px; letter-spacing: .14em; }
+body.mobile-ui .brand-title {
+  font-size: clamp(14px, 3.6vw, 20px); letter-spacing: .08em; margin-top: 1px;
+}
+body.mobile-ui .brand-author { font-size: 8px; letter-spacing: .1em; margin-top: 2px; }
+body.mobile-ui .brand-version { font-size: 6.5px; padding: 1px 4px; margin-left: 4px; vertical-align: 0; }
+body.mobile-ui .menu-head-right { display: none !important; }
+body.mobile-ui .menu-body {
+  flex: 1; min-height: 0; grid-template-columns: minmax(0, 37%) minmax(0, 1fr); gap: 5px;
+}
+body.mobile-ui .menu-left { gap: 4px; overflow: hidden; min-height: 0; }
+body.mobile-ui .mobile-faction-select {
+  display: block; width: 100%; flex: none; min-height: 32px;
+  padding: 7px 7px; font-size: 10px; font-family: inherit;
+  color: var(--brass2); background: #141b17;
+  border: 1px solid var(--brass-dark); border-radius: 6px;
+  letter-spacing: .04em;
+}
+body.mobile-ui .mobile-faction-select:focus { outline: none; border-color: var(--brass2); }
+body.mobile-ui .mobile-menu-actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3px; flex: none;
+}
+body.mobile-ui .mobile-menu-actions .btn {
+  min-height: 27px; padding: 5px 3px; font-size: 9px; letter-spacing: .02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body.mobile-ui .desktop-menu-label, body.mobile-ui #factionGrid { display: none !important; }
+body.mobile-ui .menu-dossier {
+  padding: 5px 6px; gap: 5px; border-radius: 6px;
+  font-size: 9px; overflow-y: auto;
+}
+body.mobile-ui .dossier-empty { font-size: 9px; gap: 5px; }
+body.mobile-ui .dossier-seal { font-size: 22px; }
+body.mobile-ui .dos-head { gap: 6px; padding-bottom: 4px; }
+body.mobile-ui .dos-hq-art { width: 32px; height: 32px; border-radius: 6px; }
+body.mobile-ui .dos-hq-art svg { width: 22px; height: 22px; }
+body.mobile-ui .dos-title { font-size: 12px; letter-spacing: .04em; }
+body.mobile-ui .dos-sub { font-size: 7.5px; margin-top: 1px; }
+body.mobile-ui .dos-sec { font-size: 7.5px; letter-spacing: .1em; margin-bottom: 3px; }
+body.mobile-ui .dos-rifle { padding: 4px 5px; font-size: 8px; line-height: 1.4; border-radius: 5px; }
+body.mobile-ui .dos-rd-list { gap: 3px; }
+body.mobile-ui .dos-rd-item { padding: 3px 4px; gap: 4px; border-radius: 5px; }
+body.mobile-ui .dos-rd-p { font-size: 7px; padding: 2px 3px; }
+body.mobile-ui .dos-rd-info b { font-size: 8.5px; }
+body.mobile-ui .dos-rd-info span { font-size: 7.5px; line-height: 1.35; }
+body.mobile-ui .menu-foot {
+  flex: 0 0 auto; padding-top: 3px; gap: 3px; flex-wrap: nowrap;
+}
+body.mobile-ui .menu-foot-controls { gap: 4px 6px; flex-wrap: wrap; flex: 1; }
+body.mobile-ui .menu-bgm .label, body.mobile-ui .difficulty .label { display: none; }
+body.mobile-ui .enemy-select { padding: 3px 5px; font-size: 8.5px; border-radius: 4px; }
+body.mobile-ui .menu-bgm-select { padding: 3px 4px; font-size: 8px; }
+body.mobile-ui .menu-bgm .bgm-vol { width: 44px; }
+body.mobile-ui .segmented button { padding: 3px 7px; font-size: 8.5px; }
+body.mobile-ui #btnStart {
+  padding: 6px 10px; font-size: 9.5px; letter-spacing: .04em; white-space: normal; max-width: 34vw;
+}
+
+/* 历史战役页在移动端的紧凑处理 */
+body.mobile-ui #campaignPage { position: fixed; inset: 0; }
+body.mobile-ui .campaign-shell { width: 100vw; height: 100vh; height: 100dvh; max-height: none; border: none; border-radius: 0; padding: 5px 7px; gap: 5px; }
+body.mobile-ui .campaign-head .brand-title { font-size: 15px; }
+body.mobile-ui .campaign-head-right .meta-pill { display: none; }
+body.mobile-ui .campaign-head-right { display: flex !important; }
+body.mobile-ui .campaign-body { grid-template-columns: 1fr; gap: 5px; }
+body.mobile-ui .campaign-list-wrap { min-height: 0; }
+body.mobile-ui .campaign-grid { gap: 5px; }
+body.mobile-ui .campaign-dossier { display: none; }
+body.mobile-ui .campaign-card { padding: 6px 8px; gap: 3px; }
+body.mobile-ui .cc-title { font-size: 12px; }
+body.mobile-ui .cc-desc, body.mobile-ui .cc-goals span { font-size: 8px; }
+body.mobile-ui .campaign-foot { padding-top: 4px; gap: 5px; }
+body.mobile-ui .campaign-foot-info { font-size: 8.5px; }
+body.mobile-ui #btnCampaignStart { padding: 5px 9px; font-size: 9px; }
+
+
+/* ---------------------- 移动端牌局（单栏 · 牌桌优先） ---------------------- */
+body.mobile-ui #game {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 0; overflow: hidden;
+}
+body.mobile-ui #game.intel-collapsed { grid-template-columns: minmax(0, 1fr); }
+
+/* 顶部菜单栏删除，仅保留按键：移动端改为右侧竖排悬浮按键条，并预留窄边栏避免遮挡格子 */
+body.mobile-ui .topbar {
+  position: absolute; right: 1px; left: auto; top: 26px; width: 36px; height: auto;
+  padding: 0; display: block;
+  background: none; border: none; box-shadow: none; pointer-events: none; z-index: 80;
+}
+body.mobile-ui .topbar .cmd-plate,
+body.mobile-ui .topbar .turn-dial,
+body.mobile-ui .tb-tools .bgm-vol,
+body.mobile-ui .tb-tools #btnTopFont,
+body.mobile-ui .topbar-author { display: none !important; }
+body.mobile-ui .tb-tools {
+  display: flex; flex-direction: column; pointer-events: auto; margin: 0; gap: 2px;
+  width: 36px; padding: 2px; border-radius: 6px;
+  background: rgba(9,13,11,.82); border: 1px solid rgba(207,165,86,.3);
+  backdrop-filter: blur(4px);
+}
+body.mobile-ui .tb-tools .btn.tiny {
+  width: 100%; min-height: 24px; padding: 5px 1px; font-size: 8.5px; line-height: 1.1;
+  border-radius: 4px; white-space: nowrap;
+}
+
+/* 右侧战术档案 / 战地电报栏删除 */
+body.mobile-ui .sidebar { display: none !important; }
+
+/* 中央战区占满牌桌 */
+body.mobile-ui .war-map {
+  grid-column: 1; grid-row: 1; padding: 1px 40px 0 98px; overflow: hidden;
+}
+body.mobile-ui .map-grid-wrap { max-width: none; gap: 1px; justify-content: stretch; }
+body.mobile-ui .line { grid-template-columns: 30px minmax(0, 1fr); gap: 3px; }
+body.mobile-ui .line-label {
+  padding-right: 2px; border-right-width: 1px; overflow: hidden;
+}
+body.mobile-ui .line-label span { font-size: 8px; letter-spacing: 0; white-space: nowrap; }
+body.mobile-ui .line-label em { display: none; }
+body.mobile-ui .centerline {
+  height: 15px; grid-template-columns: 30px minmax(0, 1fr); gap: 3px;
+}
+body.mobile-ui .cl-tag { font-size: 7px; padding-right: 2px; letter-spacing: 0; }
+body.mobile-ui .cl-cols { gap: 1px; }
+body.mobile-ui .col-badge { font-size: 6.5px; padding: 1px 3px; letter-spacing: 0; }
+body.mobile-ui .trap-chip { font-size: 6.5px; padding: 1px 3px; }
+body.mobile-ui .board-side {
+  grid-template-rows: 14px var(--hq-row) minmax(0, 1fr) minmax(0, 1fr); gap: 1px;
+}
+body.mobile-ui .board-side.player-board {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) var(--hq-row) 14px;
+}
+body.mobile-ui .slots { gap: 1px; }
+body.mobile-ui .navy-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; }
+body.mobile-ui .navy-slots .slot, body.mobile-ui .navy-slots .slot > .card { height: 14px; }
+body.mobile-ui .navy-slots .slot .card.board-card { padding: 0 6px; }
+body.mobile-ui .navy-slots .slot .card.board-card .c-name {
+  font-size: 7.5px; padding: 0 2px; text-align: center;
+}
+body.mobile-ui .navy-slots .slot .card.board-card .c-fuel-corner,
+body.mobile-ui .navy-slots .slot .card.board-card .c-fac-corner {
+  width: 10px; height: 10px; min-width: 10px; font-size: 6px;
+}
+body.mobile-ui .navy-slots .slot .card.board-card .c-art { display: none; }
+body.mobile-ui .ground-slots { grid-template-columns: repeat(6, var(--ground-cell)); gap: 1px; }
+body.mobile-ui .ground-slots .slot { border-radius: 4px; }
+
+
+/* 移动端牌桌卡牌压缩排版，保证 6 列大格内信息完整 */
+body.mobile-ui .card.board-card { border-width: 1px; }
+body.mobile-ui .card.board-card .c-name {
+  height: 12px; font-size: 7px; line-height: 1; padding: 1px 11px 0 11px;
+  white-space: nowrap; text-align: center;
+}
+body.mobile-ui .card.board-card .c-art { top: 12px; bottom: 12px; }
+body.mobile-ui .card.board-card .c-art svg { width: 17px; height: 17px; }
+body.mobile-ui .card.board-card .c-fuel-corner,
+body.mobile-ui .card.board-card .c-atk-corner,
+body.mobile-ui .card.board-card .c-def-corner {
+  min-width: 12px; height: 11px; font-size: 7px; padding: 0 2px; border-radius: 2px;
+  box-shadow: none;
+}
+body.mobile-ui .card.board-card .c-fuel-corner { left: 1px; top: 1px; }
+body.mobile-ui .card.board-card .c-atk-corner { left: 1px; bottom: 1px; }
+body.mobile-ui .card.board-card .c-def-corner { right: 1px; bottom: 1px; }
+body.mobile-ui .card.board-card .c-fac-corner {
+  width: 11px; height: 11px; right: 1px; top: 1px; border-radius: 2px;
+}
+body.mobile-ui .card.board-card .c-fac-corner svg { width: 7px; height: 7px; }
+body.mobile-ui .card.board-card .reload-badge {
+  width: 10px; height: 10px; right: 13px; top: 1px; font-size: 6px; border-radius: 2px;
+}
+body.mobile-ui .card.board-card .c-hp { height: 2px; }
+body.mobile-ui .ambush-badge { font-size: 6px; min-width: 10px; height: 11px; top: 12px; left: 1px; }
+body.mobile-ui .cover-shield-badge, body.mobile-ui .intercept-badge { font-size: 6px; padding: 0 2px; }
+body.mobile-ui .sluggish-badge { font-size: 6px; padding: 0 2px; left: 12px; top: 1px; }
+body.mobile-ui .card.suppressed-card::after,
+body.mobile-ui .card.sluggish-card::after,
+body.mobile-ui .card.smoke-card::after { font-size: 8px; padding: 1px 3px; }
+body.mobile-ui .card.board-card.attackable-target::after { width: 18px; height: 18px; font-size: 11px; }
+
+/* 总部线压缩 */
+body.mobile-ui .hq-slots {
+  grid-template-columns: repeat(4, var(--hq-cell, 34px)) var(--hq-cell, 34px) repeat(4, var(--hq-cell, 34px));
+  gap: 1px;
+}
+body.mobile-ui .hq-slots .slot, body.mobile-ui .hq-slots .hq-card {
+  width: var(--hq-cell, 34px); height: var(--hq-cell, 34px);
+}
+body.mobile-ui .hq-card { min-height: 0; padding: 1px 1px 2px; border-width: 1px; }
+body.mobile-ui .hq-card .hq-top-bar { display: none; }
+body.mobile-ui .hq-card .hq-art svg { width: 15px; height: 15px; }
+body.mobile-ui .hq-card .hq-hp-row { padding: 0 3px; border-radius: 5px; }
+body.mobile-ui .hq-card .hq-hp { font-size: 8px; }
+body.mobile-ui .hq-card .hq-hp-max { font-size: 6px; }
+body.mobile-ui .hq-slots .slot .card.board-card .c-name { display: none; }
+body.mobile-ui .hq-slots .slot .card.board-card .c-art { top: 11px; bottom: 11px; }
+body.mobile-ui .hq-slots .slot .card.board-card .c-art svg { width: 13px; height: 13px; }
+body.mobile-ui .hq-slots .slot .card.board-card .c-fuel-corner,
+body.mobile-ui .hq-slots .slot .card.board-card .c-atk-corner,
+body.mobile-ui .hq-slots .slot .card.board-card .c-def-corner { min-width: 10px; height: 9px; font-size: 6px; }
+body.mobile-ui .hq-slots .slot .card.board-card .c-fac-corner { width: 9px; height: 9px; }
+
+
+/* 左侧情报栏：移动端默认收起，展开时悬浮覆盖牌桌 */
+body.mobile-ui .side-intel {
+  position: absolute; left: 0; top: 24px; z-index: 76;
+  grid-column: 1; grid-row: 1; align-self: start;
+  width: 138px; max-height: calc(100% - 118px);
+  padding: 5px 4px; gap: 4px; margin: 0;
+  border: 1px solid rgba(207,165,86,.45); border-left: none; border-radius: 0 6px 6px 0;
+  background: rgba(13,19,16,.97); box-shadow: 6px 8px 26px rgba(0,0,0,.6);
+  overflow-y: auto;
+}
+body.mobile-ui .side-intel.is-collapsed {
+  width: 24px !important; max-height: 110px; padding: 3px 1px; gap: 0;
+  border-radius: 0 5px 5px 0;
+}
+body.mobile-ui .side-intel.is-collapsed::after {
+  margin-top: 26px; font-size: 9px; letter-spacing: .18em;
+}
+body.mobile-ui .side-intel.is-collapsed .intel-toggle {
+  right: 2px; top: 3px; width: 18px; height: 24px; font-size: 8px; border-radius: 4px;
+}
+body.mobile-ui .intel-toggle {
+  right: -13px; top: 6px; width: 22px; height: 30px; font-size: 9px;
+}
+body.mobile-ui .tactic-panel, body.mobile-ui .general-panel, body.mobile-ui .enemy-intel {
+  padding: 4px 4px; gap: 2px; border-radius: 5px;
+}
+body.mobile-ui .tp-kicker, body.mobile-ui .ei-kicker { font-size: 6.5px; }
+body.mobile-ui .tp-icon { width: 18px; height: 18px; font-size: 11px; border-radius: 4px; }
+body.mobile-ui .tp-name { font-size: 9px; }
+body.mobile-ui .tp-desc { font-size: 7px; line-height: 1.35; }
+body.mobile-ui .tp-state { font-size: 6.5px; padding-top: 2px; }
+body.mobile-ui .ei-item b { font-size: 8px; }
+body.mobile-ui .ei-item span { font-size: 6px; }
+body.mobile-ui .ei-item em { font-size: 6.5px; line-height: 1.3; }
+body.mobile-ui .aid-chip { display: none; }
+
+/* 左侧战斗 / 技能操作悬浮栈 */
+body.mobile-ui .action-stack {
+  position: absolute; left: 26px; top: 26px; z-index: 72;
+  grid-column: 1; grid-row: 1; align-self: start;
+  width: 70px; margin: 0; gap: 3px;
+}
+body.mobile-ui .battle-actions, body.mobile-ui .skill-actions {
+  padding: 4px 3px; gap: 3px; border-radius: 6px; border-left-width: 2px;
+}
+body.mobile-ui .ba-kicker { font-size: 7px; padding-bottom: 2px; letter-spacing: .04em; }
+body.mobile-ui .battle-actions .ba-btn, body.mobile-ui .skill-actions .ba-btn {
+  min-height: 26px; padding: 5px 2px; font-size: 9px; line-height: 1.15; border-radius: 4px;
+}
+/* 仅当选中单位 / 手牌后，左侧操作框才出现「查看详情」询问按钮 */
+body.mobile-ui #btnMobileInspect:disabled { display: none !important; }
+body.mobile-ui .sa-unit { font-size: 7px; }
+
+/* 待选 / 跳过提示条：移到牌桌底部，不遮挡顶部按钮 */
+body.mobile-ui .target-banner {
+  left: 50%; top: auto; bottom: 3px; transform: translateX(-50%);
+  width: auto; max-width: 86%; height: auto; min-height: 0;
+  flex-direction: row; gap: 6px; padding: 4px 8px; border-radius: 12px;
+  font-size: 9px; line-height: 1.2; overflow: visible;
+}
+body.mobile-ui .target-banner span { max-width: none; max-height: none; white-space: nowrap; }
+body.mobile-ui .target-banner .btn { width: auto; padding: 2px 6px; font-size: 8px; }
+
+/* 教程 / 战役目标 / 提示条在移动端压缩 */
+body.mobile-ui .tutorial-bar { left: 26px; top: 26px; width: min(290px, 72%); padding: 5px 7px; gap: 3px; }
+body.mobile-ui .tut-step { font-size: 8px; padding: 2px 4px; }
+body.mobile-ui .tut-title { font-size: 10px; }
+body.mobile-ui .tut-body { font-size: 8.5px; line-height: 1.4; }
+body.mobile-ui .tut-body .tut-try { font-size: 8px; padding: 3px 4px; }
+body.mobile-ui .campaign-bar { display: none; }
+body.mobile-ui .hint-bar { font-size: 9px; padding: 3px 9px; bottom: 3px; }
+body.mobile-ui .turn-banner { font-size: clamp(22px, 7vw, 44px); }
+
+
+/* 底部指挥台：压缩控制台，手牌单行平铺 */
+body.mobile-ui .dock {
+  grid-column: 1; grid-row: 2;
+  grid-template-columns: 58px minmax(0, 1fr) 74px;
+  gap: 3px; padding: 2px 3px max(3px, env(safe-area-inset-bottom));
+  border-top-width: 1px;
+}
+body.mobile-ui .dock-console { gap: 2px; }
+body.mobile-ui .console-row { grid-template-columns: 1fr 1fr; gap: 2px; }
+body.mobile-ui .console-row.compact { display: none; }
+body.mobile-ui .gauge { padding: 2px 2px; border-radius: 4px; }
+body.mobile-ui .g-head { display: none; }
+body.mobile-ui .g-val { font-size: 12px; text-align: center; margin: 0; line-height: 1; }
+body.mobile-ui .g-val small { font-size: 7px; margin-left: 0; }
+body.mobile-ui .f-pips, body.mobile-ui .p-sub, body.mobile-ui .rd-badge { display: none; }
+body.mobile-ui .dock-hand { min-height: 0; overflow: hidden; }
+body.mobile-ui .hand-zones.is-flat {
+  display: block; height: 100%; position: relative; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+}
+body.mobile-ui .hand-zones.is-flat::-webkit-scrollbar { display: none; }
+body.mobile-ui .hand-zones.is-flat .h-zone {
+  display: block; width: 100%; height: 100%; padding: 0;
+  border: none; background: none; border-radius: 0;
+}
+body.mobile-ui .hand-zones.is-flat .hz-cards {
+  width: 100%; height: 100%; position: relative;
+  display: flex; align-items: flex-end; justify-content: flex-start; gap: 0;
+}
+body.mobile-ui .hand-zones.is-flat .hz-empty { font-size: 8px; }
+body.mobile-ui .card.hand-card { width: 58px; height: 82px; border-width: 1px; }
+body.mobile-ui .card.hand-card .c-name {
+  height: 18px; font-size: 7.5px; line-height: 1.05; padding: 2px 7px 0 15px;
+  -webkit-line-clamp: 2;
+}
+body.mobile-ui .card.hand-card .c-art { top: 20px; bottom: 14px; }
+body.mobile-ui .card.hand-card .c-art svg { width: 24px; height: 24px; }
+body.mobile-ui .card.hand-card .c-tags { display: none; }
+body.mobile-ui .card.hand-card .c-stats { height: 13px; gap: 2px; }
+body.mobile-ui .card.hand-card .st { font-size: 7.5px; min-width: 12px; padding: 0 2px; }
+body.mobile-ui .card.hand-card .c-cost { min-width: 13px; height: 13px; font-size: 8px; left: 2px; top: 2px; }
+body.mobile-ui .card.hand-card .c-fac-mark, body.mobile-ui .card.hand-card .c-fac-mark svg { width: 10px; height: 10px; }
+body.mobile-ui .card.hand-card .c-fac-mark { right: 2px; top: 2px; }
+body.mobile-ui .card.hand-card .rd-tag-badge { font-size: 6px; padding: 0 3px; }
+body.mobile-ui .hz-cards .card:hover,
+body.mobile-ui .hz-cards .card.selected { transform: translateY(-6px) scale(1.05); }
+body.mobile-ui .hz-cards .card.selected { transform: translateY(-6px) scale(1.04); }
+body.mobile-ui .drag-ghost { width: 58px; height: 82px; }
+body.mobile-ui .hand-empty { font-size: 8px; }
+body.mobile-ui .dock-end { flex-direction: column; gap: 2px; }
+body.mobile-ui .mobile-only { display: inline-flex !important; align-items: center; justify-content: center; }
+body.mobile-ui #btnSortHand {
+  flex: 0 0 24px; width: 100%; min-height: 24px; padding: 2px; font-size: 8.5px; border-radius: 4px;
+}
+body.mobile-ui .endturn-lever { min-height: 0; gap: 0; border-width: 1px; border-radius: 6px; }
+body.mobile-ui .endturn-lever strong { font-size: 11px; letter-spacing: .08em; }
+body.mobile-ui .endturn-lever span { display: none; }
+
+
+/* 移动端弹窗 / 规则 / 战绩等全宽化 */
+body.mobile-ui .modal { width: min(94vw, 760px); max-height: 92vh; height: auto; }
+body.mobile-ui .modal.wide { width: min(97vw, 980px); }
+body.mobile-ui .modal-head { padding: 6px 10px; }
+body.mobile-ui .modal-head h2 { font-size: 12px; letter-spacing: .08em; }
+body.mobile-ui .modal-body { padding: 8px 10px; }
+body.mobile-ui .modal-foot { padding: 6px 10px; gap: 5px; }
+body.mobile-ui .modal-foot .btn { min-height: 30px; padding: 6px 10px; font-size: 9.5px; }
+body.mobile-ui .rules-tabs button { min-height: 28px; }
+body.mobile-ui .rules h3 { font-size: 11px; margin: 10px 0 4px; }
+body.mobile-ui .rules p, body.mobile-ui .rules li, body.mobile-ui .rules td { font-size: 9px; line-height: 1.5; }
+body.mobile-ui .rules th { font-size: 9px; padding: 4px 5px; }
+body.mobile-ui .rules td { padding: 4px 5px; }
+body.mobile-ui .rules table { display: block; overflow-x: auto; }
+body.mobile-ui .rules-page-body { padding: 8px 10px 18px; }
+body.mobile-ui .rules-page-body .rules h3 { font-size: 12px; }
+body.mobile-ui .rules-page-body .rules p,
+body.mobile-ui .rules-page-body .rules li,
+body.mobile-ui .rules-page-body .rules td { font-size: 10px; line-height: 1.55; }
+body.mobile-ui .rules-page-tabs { padding: 4px 6px; gap: 3px; }
+body.mobile-ui .rules-page-tabs button { padding: 4px 8px; font-size: 9px; border-radius: 4px; }
+body.mobile-ui .rules-page-head { padding: 5px 8px; }
+body.mobile-ui .rules-page-head b { font-size: 11px; }
+body.mobile-ui .rules-page-foot { padding: 4px 8px; font-size: 8px; }
+body.mobile-ui .modal-inspector { max-height: 60vh; }
+body.mobile-ui .modal-inspector .insp-title { font-size: 12px; }
+body.mobile-ui .modal-inspector .insp-art { width: 36px; height: 36px; }
+body.mobile-ui .modal-inspector .insp-art svg { width: 24px; height: 24px; }
+body.mobile-ui .modal-inspector .insp-sub { font-size: 8.5px; }
+body.mobile-ui .modal-inspector .insp-stat span { font-size: 7.5px; }
+body.mobile-ui .modal-inspector .insp-stat b { font-size: 11px; }
+body.mobile-ui .modal-inspector .insp-kw-item { font-size: 9px; padding: 3px 5px; }
+body.mobile-ui .stats-table td, body.mobile-ui .stats-table th { font-size: 8.5px; padding: 3px 4px; }
+body.mobile-ui .music-table td, body.mobile-ui .music-table th { font-size: 8px; }
+
+/* 移动端横屏低高度（如 360~430px）进一步压缩 */
+@media (max-height: 460px) {
+  body.mobile-ui .menu-body { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); }
+  body.mobile-ui .mobile-menu-actions .btn { padding: 4px 2px; font-size: 8.5px; }
+  body.mobile-ui .menu-foot .menu-bgm { display: none; }
+  body.mobile-ui .menu-dossier { font-size: 8px; }
+  body.mobile-ui .dos-rd-info span { font-size: 7px; }
+  body.mobile-ui .card.hand-card { width: 54px; height: 76px; }
+  body.mobile-ui .dock { grid-template-columns: 54px minmax(0, 1fr) 70px; }
+  body.mobile-ui .action-stack { width: 64px; }
+  body.mobile-ui .battle-actions .ba-btn { font-size: 8px; }
 }
 

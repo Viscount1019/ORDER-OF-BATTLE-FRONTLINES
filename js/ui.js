@@ -811,6 +811,7 @@
     engineerSubOpt: null,
     tutStats: { deployRifle: 0, swap: 0, selTypes: {}, research: 0, airsup: 0, sluggish: 0, snipe: 0, suppress: 0, undo: 0, tactic: 0, discard: 0, strive: 0, reload: 0, atgun: 0 },
     tutCleared: false,
+    isMobile: false,
     intelCollapsed: false,
     splashActive: false,
     activeCampaign: null,
@@ -976,6 +977,36 @@
       return;
     }
     show();
+  }
+
+  /* ============================================================
+   *  移动端检测（正式版 1.8）
+   *  桌面端与移动端为两套 UI：移动端仅支持横屏，使用 body.mobile-ui 隔离样式
+   * ============================================================ */
+  function detectMobile() {
+    try {
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const narrow = window.matchMedia('(max-width: 1100px)').matches;
+      const veryNarrow = window.matchMedia('(max-width: 760px)').matches;
+      return (coarse && narrow) || veryNarrow;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function updateMobileMode() {
+    const was = UI.isMobile;
+    UI.isMobile = detectMobile();
+    if (document.body) document.body.classList.toggle('mobile-ui', UI.isMobile);
+    if (UI.isMobile !== was) {
+      // 移动端：左侧情报栏默认收起；切回桌面端则恢复展开
+      UI.intelCollapsed = UI.isMobile;
+      if (UI.game) {
+        applyIntelCollapse();
+        renderHand();
+        renderInspector();
+      }
+    }
   }
 
   function applyIntelCollapse() {
@@ -1273,17 +1304,39 @@
       </div>`;
     }).join('');
 
+    // 移动端阵营下拉框：按轴心国 / 同盟国分组
+    const mobileSelect = $('mobileFactionSelect');
+    if (mobileSelect) {
+      const groups = Object.keys(D.BLOCS).map(key => {
+        const bloc = D.BLOCS[key];
+        return `<optgroup label="${bloc.name} · ${key === 'axis' ? 'AXIS' : 'ALLIES'}">${bloc.factions.map(fid => {
+          const f = D.FACTIONS[fid];
+          return `<option value="${fid}">${f.name} · ${f.country}</option>`;
+        }).join('')}</optgroup>`;
+      }).join('');
+      mobileSelect.innerHTML = '<option value="">选择阵营 · FACTION</option>' + groups;
+      mobileSelect.addEventListener('change', () => {
+        const fid = mobileSelect.value;
+        if (!D.FACTIONS[fid]) return;
+        selectFaction(fid);
+        mobileSelect.blur();
+      });
+    }
+
+    function selectFaction(fid) {
+      if (!D.FACTIONS[fid]) return;
+      UI.faction = fid;
+      grid.querySelectorAll('.faction-card').forEach(b => b.classList.toggle('selected', b.dataset.faction === fid));
+      $('menu').setAttribute('data-preview-faction', fid);
+      renderFactionPreview(fid);
+      const startBtn = $('btnStart');
+      startBtn.disabled = false;
+      startBtn.textContent = '以 ' + D.FACTIONS[fid].name + ' 部署开战';
+      if (mobileSelect) mobileSelect.value = fid;
+    }
+
     grid.querySelectorAll('.faction-card').forEach(card => {
-      const select = () => {
-        grid.querySelectorAll('.faction-card').forEach(b => b.classList.remove('selected'));
-        card.classList.add('selected');
-        UI.faction = card.dataset.faction;
-        $('menu').setAttribute('data-preview-faction', UI.faction);
-        renderFactionPreview(UI.faction);
-        const startBtn = $('btnStart');
-        startBtn.disabled = false;
-        startBtn.textContent = '以 ' + D.FACTIONS[UI.faction].name + ' 部署开战';
-      };
+      const select = () => selectFaction(card.dataset.faction);
       card.addEventListener('click', (e) => {
         const deckBtn = e.target.closest('[data-deck]');
         if (deckBtn) { openDeckModal(deckBtn.dataset.deck); return; }
@@ -1330,6 +1383,21 @@
     const titleBtn = $('btnTitlePage');
     if (titleBtn) titleBtn.addEventListener('click', () => {
       if (UI.showSplash) UI.showSplash();
+    });
+    // 移动端主菜单功能按钮组（与桌面端顶部按钮一一对应）
+    document.querySelectorAll('[data-mobile-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        switch (btn.dataset.mobileAction) {
+          case 'tutorial': startTutorial(); break;
+          case 'campaigns': openCampaignPage(); break;
+          case 'stats': openStatsModal(); break;
+          case 'rules': openRules(); break;
+          case 'music': openMusicIntroModal(); break;
+          case 'title': if (UI.showSplash) UI.showSplash(); break;
+          case 'deck': openDeckModal(UI.faction || 'eagle'); break;
+          default: break;
+        }
+      });
     });
     const enemySel = $('enemySelect');
     if (enemySel) enemySel.addEventListener('change', () => { UI.enemyPick = enemySel.value; });
@@ -2061,6 +2129,13 @@
     if (campaignPageEl) campaignPageEl.classList.add('hidden');
     $('game').classList.remove('hidden');
     $('game').setAttribute('data-player-faction', UI.faction);
+    const rulesPageEl = $('rulesPage');
+    if (rulesPageEl) rulesPageEl.classList.add('hidden');
+    // 移动端：进入牌局时左侧情报栏默认收起，把牌桌空间让给战场
+    if (UI.isMobile) {
+      UI.intelCollapsed = true;
+      applyIntelCollapse();
+    }
     // 进入牌局时默认尝试全屏（浏览器要求由点击/按键手势触发）
     if (window.GameFullscreen && window.GameFullscreen.enter) {
       try { window.GameFullscreen.enter(); } catch (e) { /* 浏览器拒绝时不阻断开局 */ }
@@ -2584,6 +2659,24 @@
     const game = $('game');
     const board = $('enemyBoard');
     if (!game || !board || !board.clientWidth) return;
+    if (UI.isMobile) {
+      // 移动端横屏：压缩行标签、海军线与行距，把高度让给陆军格
+      const labelW = 30, lineGap = 3, cellGap = 1;
+      const availW = board.clientWidth - labelW - lineGap;
+      const navyRow = 14;
+      // 总部格同时受宽度与高度约束：低高度小屏优先保证 6 列陆军格不溢出
+      const hqByH = board.clientHeight - navyRow - 8 - 2 * 30;
+      const hqCell = Math.max(20, Math.min(34, Math.floor((availW - 12) / 9), hqByH));
+      const hqRow = hqCell + 2;
+      const availH = board.clientHeight - navyRow - hqRow - 6;
+      const byW = Math.floor((availW - cellGap * 5) / 6);
+      const byH = Math.floor(availH / 2);
+      const cell = Math.max(30, Math.min(104, byW, byH));
+      game.style.setProperty('--ground-cell', cell + 'px');
+      game.style.setProperty('--hq-cell', hqCell + 'px');
+      game.style.setProperty('--hq-row', hqRow + 'px');
+      return;
+    }
     const labelW = 72, lineGap = 10, cellGap = 2;
     const availW = board.clientWidth - labelW - lineGap;
     // 1080p 宽屏下限制陆军格最大值，避免单位格过大；总部格随之放大。
@@ -2635,31 +2728,123 @@
     const wrap = $('hand');
     const canAct = g.state.active === 'player' && !UI.aiBusy && !g.state.pending && !g.state.over;
 
-    const zones = [
-      { id: 'z-rifle', label: '填线步兵', cards: S.hand.filter(c => c.typeId === 'rifle' && !c.isResearch) },
-      { id: 'z-army', label: '特色陆军', cards: S.hand.filter(c => !c.isResearch && c.typeId !== 'rifle' && c.cat !== 'air' && c.cat !== 'navy') },
-      { id: 'z-air', label: '特色空军', cards: S.hand.filter(c => !c.isResearch && c.cat === 'air') },
-      { id: 'z-navy', label: '特色海军', cards: S.hand.filter(c => !c.isResearch && c.cat === 'navy') },
-      { id: 'z-rd', label: '研发单位', cards: S.hand.filter(c => c.isResearch) }
-    ];
+    const handCardsHTML = cards => cards.length
+      ? cards.map(card => {
+          const ok = canAct && g.canDeploy('player', card, null);
+          const sel = UI.sel && UI.sel.kind === 'hand' && UI.sel.uid === card.uid;
+          let extra = (ok ? '' : ' cant-play') + (sel ? ' selected' : '') +
+            (UI.discardMode && card.typeId !== 'rifle' ? ' discardable' : '');
+          return cardHTML(card, { hand: true, extra: extra, handUid: card.uid });
+        }).join('')
+      : '<span class="hz-empty">空</span>';
 
-    wrap.innerHTML = zones.map(z => {
-      const cardsHTML = z.cards.length
-        ? z.cards.map(card => {
-            const ok = canAct && g.canDeploy('player', card, null);
-            const sel = UI.sel && UI.sel.kind === 'hand' && UI.sel.uid === card.uid;
-            let extra = (ok ? '' : ' cant-play') + (sel ? ' selected' : '') +
-              (UI.discardMode && card.typeId !== 'rifle' ? ' discardable' : '');
-            return cardHTML(card, { hand: true, extra: extra, handUid: card.uid });
-          }).join('')
-        : '<span class="hz-empty">空</span>';
-      return `<div class="h-zone ${z.id}">
-        <div class="hz-head"><span>${z.label}</span><b>${z.cards.length}</b></div>
-        <div class="hz-cards">${cardsHTML}</div>
+    if (UI.isMobile) {
+      // 正式版 1.8 移动端：手牌不再分区，按抽取顺序从左到右排列（新牌在最右侧）
+      wrap.classList.add('is-flat');
+      wrap.innerHTML = `<div class="h-zone z-all">
+        <div class="hz-cards">${handCardsHTML(S.hand)}</div>
       </div>`;
-    }).join('');
+    } else {
+      wrap.classList.remove('is-flat');
+      const zones = [
+        { id: 'z-rifle', label: '填线步兵', cards: S.hand.filter(c => c.typeId === 'rifle' && !c.isResearch) },
+        { id: 'z-army', label: '特色陆军', cards: S.hand.filter(c => !c.isResearch && c.typeId !== 'rifle' && c.cat !== 'air' && c.cat !== 'navy') },
+        { id: 'z-air', label: '特色空军', cards: S.hand.filter(c => !c.isResearch && c.cat === 'air') },
+        { id: 'z-navy', label: '特色海军', cards: S.hand.filter(c => !c.isResearch && c.cat === 'navy') },
+        { id: 'z-rd', label: '研发单位', cards: S.hand.filter(c => c.isResearch) }
+      ];
+
+      wrap.innerHTML = zones.map(z => {
+        return `<div class="h-zone ${z.id}">
+          <div class="hz-head"><span>${z.label}</span><b>${z.cards.length}</b></div>
+          <div class="hz-cards">${handCardsHTML(z.cards)}</div>
+        </div>`;
+      }).join('');
+    }
     $('handEmpty').classList.toggle('hidden', true);
     layoutHand();
+  }
+
+  /* ============================================================
+   *  正式版 1.8 移动端：手牌排序与单位详情弹窗
+   * ============================================================ */
+  function handZoneRank(card) {
+    if (card.isResearch) return 4;
+    if (card.typeId === 'rifle') return 0;
+    if (card.cat === 'air') return 2;
+    if (card.cat === 'navy') return 3;
+    return 1;
+  }
+
+  function sortHandByZone() {
+    const g = UI.game;
+    if (!g || g.state.over) return;
+    const S = g.S('player');
+    // 稳定排序：按 填线步兵 → 特色陆军 → 特色空军 → 特色海军 → 研发单位，
+    // 同区内保持原有抽取顺序；排序后各区之间不留空隙。
+    const indexed = S.hand.map((card, i) => ({ card, i, rank: handZoneRank(card) }));
+    indexed.sort((a, b) => a.rank - b.rank || a.i - b.i);
+    const sorted = indexed.map(x => x.card);
+    S.hand.length = 0;
+    Array.prototype.push.apply(S.hand, sorted);
+    renderHand();
+    showHint('手牌已按分区顺序整理（填线步兵 → 特色陆军 → 特色空军 → 特色海军 → 研发单位）', 2600);
+  }
+
+  function currentInspectTarget() {
+    const g = UI.game;
+    if (!g || !UI.sel) return null;
+    if (UI.sel.kind === 'unit') {
+      const u = g.findUnit('player', UI.sel.uid) || g.findUnit('enemy', UI.sel.uid);
+      return u ? { unit: u, label: u.side === 'enemy' ? '敌方单位档案' : '我方单位档案' } : null;
+    }
+    if (UI.sel.kind === 'hand') {
+      const c = g.S('player').hand.find(x => x.uid === UI.sel.uid);
+      return c ? { unit: c, label: '手牌预览' } : null;
+    }
+    return null;
+  }
+
+  function openMobileUnitDetail(u, label) {
+    if (!u || !UI.game) return;
+    renderInspector(u, label || '单位详情');
+    const html = $('inspectorBody') ? $('inspectorBody').innerHTML : '';
+    openModal({
+      title: '单 位 详 情 · UNIT DOSSIER',
+      body: `<div class="inspector-body modal-inspector">${html}</div>`,
+      foot: '<button class="btn primary" data-close="1">关闭</button>',
+      wide: true,
+      closable: true,
+      onFootClick: (e, close) => { if (e.target.closest('[data-close]')) close(); }
+    });
+  }
+
+  function openMobileInspectConfirm(uid) {
+    const g = UI.game;
+    if (!g) return;
+    let u = null;
+    let lbl = '单位详情';
+    if (uid != null) {
+      u = g.findUnit('player', uid) || g.findUnit('enemy', uid);
+      lbl = u && u.side === 'enemy' ? '敌方单位档案' : '我方单位档案';
+    } else {
+      const target = currentInspectTarget();
+      if (target) { u = target.unit; lbl = target.label; }
+    }
+    if (!u) { toast('请先点选一个单位或手牌', true); return; }
+    openModal({
+      title: '查 看 单 位 详 情',
+      body: `<div class="pending-desc">是否查看 <b>${u.name}</b> 的完整属性、词条与当前状态？</div>`,
+      foot: '<button class="btn" data-close="1">取消</button><button class="btn primary" data-inspect-go="1">查看详情</button>',
+      closable: true,
+      onFootClick: (e, close) => {
+        if (e.target.closest('[data-close]')) { close(); return; }
+        if (e.target.closest('[data-inspect-go]')) {
+          close();
+          openMobileUnitDetail(u, lbl);
+        }
+      }
+    });
   }
 
   function updateHUD() {
@@ -2741,6 +2926,15 @@
         : '仅在手牌已满（' + Engine.HAND_MAX + '）时可手动弃牌';
     }
     if (!canDiscard) UI.discardMode = false;
+
+    // 移动端：选中单位 / 手牌后可查看详情；可随时整理手牌
+    const mobileInspect = $('btnMobileInspect');
+    if (mobileInspect) {
+      mobileInspect.disabled = !UI.sel || !!g.state.over;
+      mobileInspect.title = UI.sel ? '查看当前选中单位 / 手牌的完整属性与词条' : '请先点选一个单位或手牌';
+    }
+    const sortBtn = $('btnSortHand');
+    if (sortBtn) sortBtn.disabled = !!g.state.over;
   }
 
   function renderInspector(overrideUnit, label) {
@@ -3045,8 +3239,11 @@
       else if (u && u.suppressed) showHint('该单位被压制，无法行动');
       else if (u && u.sluggish) showHint('该单位处于【迟滞】状态，本回合无法移动，但仍可攻击');
       else if (u && UI.targets.swaps && UI.targets.swaps.size) showHint('可点击 ⇄ / ⇅ 相邻友军换位；换位算作移动，之后仅可攻击');
+      else if (u && UI.isMobile) showHint('已选中单位；点击左侧「查看详情」可查看属性与词条', 2600);
     } else if (sel && sel.kind === 'hand') {
-      showHint('点击绿色高亮格子部署，或拖拽手牌放到高亮格子');
+      showHint(UI.isMobile
+        ? '点击绿色高亮格子部署；手牌可左右滑动查看'
+        : '点击绿色高亮格子部署，或拖拽手牌放到高亮格子');
     }
     checkTutorialProgress();
   }
@@ -3291,6 +3488,8 @@
         hintCannotTarget(a, d, false);
         return;
       }
+      // 移动端：未选中我方单位时，点选敌方单位询问是否查看单位详情
+      if (UI.isMobile) { openMobileInspectConfirm(uid); return; }
       showHint('先选择一个我方单位');
       return;
     }
@@ -4113,6 +4312,8 @@
     $('game').classList.add('hidden');
     const campaignPageEl = $('campaignPage');
     if (campaignPageEl) campaignPageEl.classList.add('hidden');
+    const rulesPageEl = $('rulesPage');
+    if (rulesPageEl) rulesPageEl.classList.add('hidden');
     $('menu').classList.remove('hidden');
     const startBtn = $('btnStart');
     startBtn.disabled = !UI.faction;
@@ -4468,7 +4669,29 @@
     ['kw-unit', '单位词条'], ['kw-status', '状态词条'], ['kw-skill', '技能词条'], ['fortify', '增固单位'], ['traps', '陷阱']
   ];
 
+  /* 移动端规则手册：独立整屏页面（不使用弹窗） */
+  function renderRulesPage(cur) {
+    const tabs = $('rulesPageTabs');
+    const body = $('rulesPageBody');
+    if (!tabs || !body) return;
+    tabs.innerHTML = RULES_TABS.map(t =>
+      `<button data-rules-tab="${t[0]}" class="${t[0] === cur ? 'active' : ''}">${t[1]}</button>`).join('');
+    body.innerHTML = `<div class="rules">${rulesHTML(cur)}</div>`;
+    body.scrollTop = 0;
+  }
+
+  function openRulesPage(tab) {
+    const cur = tab || 'basic';
+    renderRulesPage(cur);
+    $('rulesPage').classList.remove('hidden');
+  }
+
+  function closeRulesPage() {
+    $('rulesPage').classList.add('hidden');
+  }
+
   function openRules(tab) {
+    if (UI.isMobile) { openRulesPage(tab); return; }
     let cur = tab || 'basic';
     const body = `<div class="rules">
       <div class="rules-tabs">${RULES_TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === cur ? 'active' : ''}">${t[1]}</button>`).join('')}</div>
@@ -4770,6 +4993,7 @@
    *  尺寸自适应
    * ============================================================ */
   function resize() {
+    updateMobileMode();
     layoutHand();
     updateBoardCell();
     drawPersistentFx();
@@ -4820,6 +5044,23 @@
     const skipBtn = $('btnTargetSkip');
     if (skipBtn) skipBtn.addEventListener('click', () => { UI.engineerSubOpt = null; doChoose('skip'); });
     $('btnRules').addEventListener('click', () => openRules());
+    // 移动端整屏规则页
+    const rulesPage = $('rulesPage');
+    if (rulesPage) {
+      rulesPage.addEventListener('click', e => {
+        const tab = e.target.closest('[data-rules-tab]');
+        if (tab) {
+          renderRulesPage(tab.dataset.rulesTab);
+          return;
+        }
+        if (e.target.closest('#btnRulesClose') || e.target.closest('#btnRulesCloseFoot')) closeRulesPage();
+      });
+    }
+    // 移动端：整理手牌 / 查看选中单位详情
+    const sortBtn = $('btnSortHand');
+    if (sortBtn) sortBtn.addEventListener('click', sortHandByZone);
+    const inspectBtn = $('btnMobileInspect');
+    if (inspectBtn) inspectBtn.addEventListener('click', () => openMobileInspectConfirm());
     $('btnQuit').addEventListener('click', () => {
       if (!UI.game) return;
       openModal({
@@ -4910,6 +5151,11 @@
     window.addEventListener('blur', () => { UI.spaceHeld = false; });
     document.addEventListener('keydown', e => {
       if ((e.target.closest && e.target.closest('input, select, textarea, button')) || !$('modalRoot').classList.contains('hidden')) return;
+      const rulesPg = $('rulesPage');
+      if (rulesPg && !rulesPg.classList.contains('hidden')) {
+        if (e.key === 'Escape') closeRulesPage();
+        return;
+      }
       if (e.code === 'Space' && UI.aiBusy) { e.preventDefault(); UI.spaceHeld = true; return; }
       if (e.repeat) return;
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
@@ -4962,6 +5208,7 @@
    *  启动
    * ============================================================ */
   function init() {
+    updateMobileMode();
     initSplash();
     buildMenu();
     loadPrefs();
