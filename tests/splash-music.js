@@ -113,7 +113,7 @@ function ok(cond, msg) {
         hidden: document.getElementById('modalRoot').classList.contains('hidden'),
         title: document.getElementById('modalTitle').textContent,
         rows: document.querySelectorAll('[data-music-pick]').length,
-        hasAll: ['SS部队在敌境前进', '姑娘再见吧', '雪中进军', '萨基雅尔维的波尔卡', '战斗之歌',
+        hasAll: ['前进', '姑娘再见吧', '雪中进军', '萨基雅尔维的波尔卡', '战斗之歌',
           '长城谣', '共和国战歌', '统治吧！不列颠尼亚！', '喀秋莎', '马赛曲'].every(t => text.includes(t))
       };
     })()`);

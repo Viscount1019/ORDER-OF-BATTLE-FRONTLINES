@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0c100e">
-<meta name="description" content="《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》正式版 1.6 游戏介绍：十大二战阵营、60 张特色牌库、33 条词条、14 场历史战役、阵营音乐介绍与工程兵体系。">
-<title>战斗序列：战线 · 正式版 1.6 游戏介绍</title>
+<meta name="description" content="《战斗序列：战线 ORDER OF BATTLE: FRONTLINES》正式版 1.7 游戏介绍：十大二战阵营、十国全新战区背景、60 张特色牌库、33 条词条、14 场历史战役、阵营音乐介绍与工程兵体系。">
+<title>战斗序列：战线 · 正式版 1.7 游戏介绍</title>
 <style>
 /* =============================================================
- *  《战斗序列：战线》正式版 1.6 · 单页介绍
+ *  《战斗序列：战线》正式版 1.7 · 单页介绍
  *  全部样式内联，零外部依赖；视觉沿用游戏内军工橄榄 / 黄铜仪表
  * ============================================================= */
 @font-face {
@@ -245,7 +245,7 @@ section { scroll-margin-top: 72px; }
 .hero-bg {
   position: absolute;
   inset: 0;
-  background: url("https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/assets/bg/italy.png") center 42% / cover no-repeat;
+  background: url("assets/bg/italy.png") center 42% / cover no-repeat;
   filter: saturate(.92) contrast(1.03);
   transform: scale(1.02);
   animation: heroDrift 26s ease-in-out infinite alternate;
@@ -425,7 +425,7 @@ section { scroll-margin-top: 72px; }
   background: linear-gradient(180deg, var(--brass), transparent);
 }
 
-/* ------------------------------ 1.6 更新 ------------------------------ */
+/* ------------------------------ 1.7 更新 ------------------------------ */
 .update-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -1439,7 +1439,7 @@ section { scroll-margin-top: 72px; }
       </span>
     </a>
     <nav class="topnav" aria-label="页面导航">
-      <a href="#update">1.6 更新</a>
+      <a href="#update">1.7 更新</a>
       <a href="#overview">概览</a>
       <a href="#factions">十阵营</a>
       <a href="#battlefield">战线机制</a>
@@ -1458,7 +1458,7 @@ section { scroll-margin-top: 72px; }
   <section class="hero" aria-label="游戏首屏">
     <div class="hero-bg" aria-hidden="true"></div>
     <div class="hero-inner">
-      <div class="hero-tag"><span class="dot"></span>正式版 1.6 · 已发布</div>
+      <div class="hero-tag"><span class="dot"></span>正式版 1.7 · 已发布</div>
       <h1>战斗序列：<span>战线</span></h1>
       <div class="hero-en">ORDER OF BATTLE: FRONTLINES</div>
       <div class="hero-rule" aria-hidden="true"></div>
@@ -1487,59 +1487,58 @@ section { scroll-margin-top: 72px; }
     <div class="hero-scroll" aria-hidden="true">SCROLL · 战区档案</div>
   </section>
 
-  <!-- ================= 1.6 更新 ================= -->
+  <!-- ================= 1.7 更新 ================= -->
   <section class="section" id="update">
     <div class="wrap">
       <div class="section-head">
         <div>
-          <div class="eyebrow">Version 1.6 · Field Report</div>
-          <h2 class="section-title">十国军乐档案 · <em>1.6 版本更新</em></h2>
+          <div class="eyebrow">Version 1.7 · Field Report</div>
+          <h2 class="section-title">战区画面焕新 · <em>1.7 版本更新</em></h2>
         </div>
         <p class="section-desc">
-          正式版 1.6 为主菜单新增「阵营音乐介绍」：集中展示十国阵营的军乐曲目、原文曲名与简介，
-          并可直接试听切换；开场播放器、主菜单音乐盒与介绍页文本同步更新。
+          正式版 1.7 全面替换十国阵营战区背景：开场轮播、主菜单预览与牌局战场同步启用全新画面；
+          介绍页首屏背景与德国军乐曲名一并更新。
         </p>
       </div>
 
       <div class="update-grid">
         <article class="update-card wide">
           <div class="no">01</div>
-          <h3>主菜单 · <span>阵营音乐介绍</span></h3>
+          <h3>十国战区背景 · <span>全面替换</span></h3>
           <p>
-            主菜单顶部新增<b>「阵营音乐介绍」</b>按钮，弹窗以表格列出十国阵营的军乐名称、
-            原文曲名与曲目简介。每一行都附带<b>「试听」</b>按钮，点击后立即切换主菜单 BGM，
-            并与底部「阵营军乐」下拉及本地偏好保持同步。
+            德国、英国、日本、美国、苏联、中国、意大利、法国、罗马尼亚、芬兰十国阵营的
+            <b>战区背景图全部替换</b>。开场页轮播、主菜单阵营预览与牌局整页背景、战场底图
+            同步启用新画面，并以统一的暗角蒙层保持战场信息可读性。
           </p>
-          <span class="tag">十国曲目 · 一键试听</span>
+          <span class="tag">开场轮播 · 主菜单 · 牌局战场</span>
         </article>
 
         <article class="update-card wide">
           <div class="no">02</div>
-          <h3>音乐盒名称<span>同步更新</span></h3>
+          <h3>介绍页首屏<span>背景同步</span></h3>
           <p>
-            开场界面左下角播放器与主菜单底部「阵营军乐」下拉的选项，由阵营代号改为
-            <b>国家（军乐名称）</b>格式；进入战斗后仍会自动切换为玩家阵营军乐，
-            返回菜单后恢复所选曲目。
+            介绍页 <b>intro.html</b> 首屏 <b>.hero-bg</b> 背景引用同步指向替换后的意大利阵营背景，
+            并改为项目内相对路径，双击本地文件与 GitHub Pages 部署均可正常显示。
           </p>
-          <span class="tag">开场播放器 · 主菜单音乐盒</span>
+          <span class="tag">intro.html · .hero-bg</span>
         </article>
 
         <article class="update-card">
           <div class="no">03</div>
-          <h3>曲目表<span>集中维护</span></h3>
+          <h3>德国军乐<span>更名《前进》</span></h3>
           <p>
-            阵营音乐介绍弹窗与「试听」按钮共用同一份曲目数据，
-            确保军乐名称、原文曲名与简介保持一致。
+            德国阵营军乐名称统一更改为<b>《前进》</b>（原文 <b>Vorwärts</b>），
+            开场播放器、主菜单「阵营军乐」下拉、阵营音乐介绍弹窗与介绍页曲目表同步更新。
           </p>
-          <span class="tag">名称与简介一致</span>
+          <span class="tag">曲名 · 项目文本同步</span>
         </article>
 
         <article class="update-card">
           <div class="no">04</div>
-          <h3>版本与文本<span>同步 1.6</span></h3>
+          <h3>版本与文本<span>同步 1.7</span></h3>
           <p>
             开始界面、主菜单、历史战役页与介绍页的版本标识统一升级为
-            <b>正式版 1.6</b>，README 与更新日志同步记录本次音乐系统更新。
+            <b>正式版 1.7</b>，README 与更新日志同步记录本次背景与曲名更新。
           </p>
           <span class="tag">版本标识 · 游戏文本</span>
         </article>
@@ -1548,7 +1547,7 @@ section { scroll-margin-top: 72px; }
       <div class="music-roster" aria-label="十国阵营军乐曲目">
         <div class="music-roster-head">FACTION MUSIC ROSTER · 十国军乐</div>
         <div class="music-roster-grid">
-          <div class="music-item"><span class="mi-country">德国 · GERMANY</span><b>SS部队在敌境前进</b><em>SS marschiert in Feindesland</em></div>
+          <div class="music-item"><span class="mi-country">德国 · GERMANY</span><b>前进</b><em>Vorwärts</em></div>
           <div class="music-item"><span class="mi-country">意大利 · ITALY</span><b>姑娘再见吧</b><em>Bella ciao</em></div>
           <div class="music-item"><span class="mi-country">日本 · JAPAN</span><b>雪中进军</b><em>雪の進軍</em></div>
           <div class="music-item"><span class="mi-country">芬兰 · FINLAND</span><b>萨基雅尔维的波尔卡</b><em>Säkkijärven polkka</em></div>
@@ -1563,8 +1562,8 @@ section { scroll-margin-top: 72px; }
 
       <div class="update-note">
         <b>同步更新</b>
-        <span>主菜单 · 开场播放器 · 主菜单音乐盒 · 游戏介绍页 · README 与更新日志</span>
-        <span>版本标识已升级为正式版 1.6</span>
+        <span>开场轮播 · 主菜单预览 · 牌局战场 · 游戏介绍页 · README 与更新日志</span>
+        <span>版本标识已升级为正式版 1.7</span>
       </div>
     </div>
   </section>
@@ -1617,7 +1616,7 @@ section { scroll-margin-top: 72px; }
           <div class="spec-row"><span>界面语言</span><b>简体中文 / 繁體中文</b></div>
           <div class="spec-row"><span>窗口建议</span><b>≥ 1440 × 900</b></div>
           <div class="spec-row"><span>启动方式</span><b>双击 index.html</b></div>
-          <div class="spec-row"><span>当前版本</span><b><em>正式版 1.6</em></b></div>
+          <div class="spec-row"><span>当前版本</span><b><em>正式版 1.7</em></b></div>
         </aside>
       </div>
     </div>
@@ -2198,13 +2197,13 @@ section { scroll-margin-top: 72px; }
             <div class="key-row"><span class="kbd">悬停</span>战前预判</div>
           </div>
           <div class="require">
-            <b>运行要求：</b>正式版 1.6 仅支持桌面端，建议窗口 ≥ 1440×900。
+            <b>运行要求：</b>正式版 1.7 仅支持桌面端，建议窗口 ≥ 1440×900。
             推荐 Chrome / Edge；进入牌局时会自动请求浏览器全屏，若被策略拒绝则静默回退为普通窗口。
             字体优先使用本机「民国报纸字体」，并附带项目内 TTF 供 http 部署时加载。
           </div>
           <div class="download-box">
             <div class="txt">
-              <b>战斗序列：战线 · 正式版 1.6</b>
+              <b>战斗序列：战线 · 正式版 1.7</b>
               <span>GitHub Pages 在线开战 · 无需安装</span>
             </div>
             <a class="btn primary" href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">在线开战 ↗</a>
@@ -2220,7 +2219,7 @@ section { scroll-margin-top: 72px; }
       <div class="section-head">
         <div>
           <div class="eyebrow">Version History · 版本沿革</div>
-          <h2 class="section-title">从 1.0 到 1.6 · <em>持续打磨的战线</em></h2>
+          <h2 class="section-title">从 1.0 到 1.7 · <em>持续打磨的战线</em></h2>
         </div>
         <p class="section-desc">
           每一次版本更新都同步规则手册、牌库阅览、新手教程、回合战报与自动化断言，
@@ -2253,9 +2252,13 @@ section { scroll-margin-top: 72px; }
           <b>1.5</b><span>正式版</span>
           <p>工程兵赋予效果扩展、增固单位、新词条【伪装迷彩】、每 3 回合工程兵补给与 AI 工程态势决策。</p>
         </div>
-        <div class="tl-item current">
-          <b>1.6</b><span>当前版本</span>
+        <div class="tl-item">
+          <b>1.6</b><span>正式版</span>
           <p>主菜单新增阵营音乐介绍与试听，开场播放器、主菜单音乐盒曲目名称同步更新。</p>
+        </div>
+        <div class="tl-item current">
+          <b>1.7</b><span>当前版本</span>
+          <p>十国阵营战区背景全面替换，介绍页首屏背景同步；德国军乐更名为《前进》。</p>
         </div>
       </div>
     </div>
@@ -2310,7 +2313,7 @@ section { scroll-margin-top: 72px; }
         <a href="https://viscount1019.github.io/ORDER-OF-BATTLE-FRONTLINES/" target="_blank" rel="noopener">在线游戏 ↗</a>
         <a href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
         <a href="https://github.com/Viscount1019/ORDER-OF-BATTLE-FRONTLINES/blob/main/README.md" target="_blank" rel="noopener">规则与文档</a>
-        <a href="#update">1.6 更新</a>
+        <a href="#update">1.7 更新</a>
         <a href="#top">返回顶部</a>
       </nav>
     </div>
@@ -2319,7 +2322,7 @@ section { scroll-margin-top: 72px; }
         独立设计者 <b>Viscount</b> · 纯前端零依赖卡牌策略游戏 · 资源托管于 <b>GitHub Pages</b>
       </div>
       <div>
-        <span class="footer-ver">正式版 1.6</span>
+        <span class="footer-ver">正式版 1.7</span>
         &nbsp; 战斗序列：战线 · 单页介绍
       </div>
     </div>

@@ -675,9 +675,9 @@
     eagle: 'GERMANY', italy: 'ITALY', sakura: 'JAPAN', romania: 'ROMANIA', finland: 'FINLAND',
     dragon: 'CHINA', white_eagle: 'UNITED STATES', bear: 'SOVIET UNION', lion: 'UNITED KINGDOM', france: 'FRANCE'
   };
-  /* 十国阵营军乐（正式版 1.6）：阵营音乐介绍曲目表与音乐盒名称同步 */
+  /* 十国阵营军乐（正式版 1.7）：阵营音乐介绍曲目表与音乐盒名称同步 */
   const FACTION_MUSIC = {
-    eagle: { title: 'SS部队在敌境前进', original: 'SS marschiert in Feindesland', desc: '二战时期德军传唱最广的军乐之一。' },
+    eagle: { title: '前进', original: 'Vorwärts', desc: '德国军乐进行曲，节奏昂扬有力。' },
     italy: { title: '姑娘再见吧', original: 'Bella ciao', desc: '意大利反战歌曲，旋律在世界范围内广为流传。' },
     sakura: { title: '雪中进军', original: '雪の進軍', desc: '日本陆军军歌，1937 年发表。' },
     romania: { title: '战斗之歌', original: 'Cântec de luptă', desc: '罗马尼亚军队进行曲，常用于行军与阅兵。' },
@@ -689,9 +689,9 @@
     france: { title: '马赛曲', original: 'La Marseillaise', desc: '法国国歌，1792 年创作。' }
   };
   const SPLASH_BACKGROUNDS = {
-    eagle: 'assets/bg/eagle.jpg', italy: 'assets/bg/italy.png', sakura: 'assets/bg/sakura.jpg',
-    romania: 'assets/bg/romania.png', finland: 'assets/bg/finland.png', dragon: 'assets/bg/dragon.jpg',
-    white_eagle: 'assets/bg/white_eagle.jpg', bear: 'assets/bg/bear.jpg', lion: 'assets/bg/lion.jpg',
+    eagle: 'assets/bg/eagle.png', italy: 'assets/bg/italy.png', sakura: 'assets/bg/sakura.jpg',
+    romania: 'assets/bg/romania.png', finland: 'assets/bg/finland.png', dragon: 'assets/bg/dragon.png',
+    white_eagle: 'assets/bg/white_eagle.png', bear: 'assets/bg/bear.png', lion: 'assets/bg/lion.png',
     france: 'assets/bg/france.jpg'
   };
   const SPLASH_BGM = {
